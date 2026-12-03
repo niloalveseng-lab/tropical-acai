@@ -7,12 +7,12 @@ import { CAT_CONTA, dataBr, FORMAS, PAGO_COM } from "./estoqueComum";
 
 type Linha = { data: string; tipo: "entrada" | "saida"; origem: string; descricao: string; categoria: string; forma: string | null; pago_com: string | null; valor: number; ref: string | null };
 
-const ORIGEM: Record<string, string> = { sistema: "Sistema", caderno: "Caderno", ifood: "iFood", outro: "Outra entrada", compra: "Compra", conta: "Conta paga" };
+export const ORIGEM: Record<string, string> = { sistema: "Sistema", caderno: "Caderno", ifood: "iFood", outro: "Outra entrada", compra: "Compra", conta: "Conta paga" };
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaSemana = (d: string) => DIAS[new Date(d + "T12:00:00Z").getUTCDay()];
 
 /** "pix=10.5;dinheiro=3" → "PIX R$ 10,50 · Dinheiro R$ 3,00"; forma simples → nome. */
-function formaTexto(f: string | null) {
+export function formaTexto(f: string | null) {
   if (!f) return "";
   if (!f.includes("=")) return FORMAS[f] ?? PAGAMENTO[f] ?? f;
   return f.split(";").map((p) => { const [k, v] = p.split("="); return `${PAGAMENTO[k] ?? FORMAS[k] ?? k} ${brl(Number(v))}`; }).join(" · ");

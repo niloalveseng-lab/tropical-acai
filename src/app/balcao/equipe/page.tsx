@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { mensagemAcesso } from "@/lib/equipe/mensagem";
 
 import { efetiva, padrao, PERMISSOES, type Permissao } from "@/lib/equipe/permissoes";
 
@@ -19,6 +20,7 @@ export default function Equipe() {
   const [msg, setMsg] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
   const [form, setForm] = useState({ nome: "", email: "", senha: "", funcao: "atendente" as "atendente" | "gerente" });
   const [salvando, setSalvando] = useState(false);
+  const [envio, setEnvio] = useState<{ m: Pick<Membro, "user_id" | "nome" | "email" | "role" | "permissoes">; senha: string | null } | null>(null);
 
   const carregar = useCallback(() => api("GET").then((j) => setEquipe(j.equipe)).catch((e) => setMsg({ tipo: "erro", texto: e.message })), []);
   useEffect(() => { carregar(); }, [carregar]);
@@ -30,8 +32,14 @@ export default function Equipe() {
 
   async function cadastrar(e: React.FormEvent) {
     e.preventDefault(); setSalvando(true);
-    await acao(() => api("POST", form), `${form.nome} cadastrado(a). Passe o e-mail e a senha para a pessoa entrar em /entrar.`);
-    setForm((f) => ({ ...f, nome: "", email: "", senha: "" })); setSalvando(false);
+    const dados = { ...form };
+    let ok = false;
+    await acao(async () => { await api("POST", dados); ok = true; }, `${dados.nome} cadastrado(a). Envie o acesso pela mensagem abaixo.`);
+    if (ok) {
+      setForm((f) => ({ ...f, nome: "", email: "", senha: "" }));
+      setEnvio({ m: { user_id: "", nome: dados.nome, email: dados.email, role: dados.funcao, permissoes: null }, senha: dados.senha });
+    }
+    setSalvando(false);
   }
 
   function senhaAleatoria() {
@@ -68,6 +76,9 @@ export default function Equipe() {
           <p className="text-xs text-roxo/60">A pessoa entra em <b>/entrar</b> com esse e-mail e senha e pode trocar a senha em “Esqueci a senha”.</p>
         </form>
 
+        {envio && <EnviarAcesso key={envio.m.email + (envio.senha ?? "")} m={envio.m} senha={envio.senha} onFechar={() => setEnvio(null)}
+          onNovaSenha={async (senha) => { try { await api("PATCH", { user_id: envio.m.user_id, senha }); setEnvio({ ...envio, senha }); return true; } catch (e) { setMsg({ tipo: "erro", texto: (e as Error).message }); return false; } }} />}
+
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h2 className="mb-3 text-lg font-extrabold text-roxo">Quem tem acesso</h2>
           {!equipe ? <p>Carregando…</p> : (
@@ -82,6 +93,7 @@ export default function Equipe() {
                           onChange={(e) => acao(() => api("PATCH", { user_id: m.user_id, funcao: e.target.value }), "Função alterada. As permissões voltaram ao padrão da função.")}>
                           <option value="atendente">{NOME_FUNCAO.atendente}</option><option value="gerente">{NOME_FUNCAO.gerente}</option>
                         </select>
+                        <button className="rounded-full bg-lima px-3 py-1.5 text-sm font-extrabold text-roxo-escuro" onClick={() => setEnvio({ m, senha: null })}>Enviar acesso</button>
                         <button className="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-bold" onClick={() => {
                           const s = prompt(`Nova senha para ${m.nome} (mínimo 8 caracteres):`);
                           if (s) acao(() => api("PATCH", { user_id: m.user_id, senha: s }), "Senha alterada.");
@@ -152,5 +164,57 @@ function Acessos({ m, onMudar }: { m: Membro; onMudar: (ajustes: Partial<Record<
         })}
       </div>
     </div>
+  );
+}
+
+const gerarSenha = () => { const abc = "abcdefghjkmnpqrstuvwxyz23456789"; return Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => abc[b % abc.length]).join(""); };
+
+/** Mensagem pronta com link, e-mail, senha e instruções, para mandar pelo WhatsApp ou copiar. */
+function EnviarAcesso({ m, senha, onFechar, onNovaSenha }: {
+  m: Pick<Membro, "user_id" | "nome" | "email" | "role" | "permissoes">; senha: string | null; onFechar: () => void; onNovaSenha: (s: string) => Promise<boolean>;
+}) {
+  const caixa = useRef<HTMLElement>(null);
+  const [texto, setTexto] = useState("");
+  const [fone, setFone] = useState("");
+  const [copiado, setCopiado] = useState(false);
+  const [trocando, setTrocando] = useState(false);
+  useEffect(() => { caixa.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, []);
+  useEffect(() => {
+    if (senha) setTexto(mensagemAcesso({ nome: m.nome, email: m.email ?? "", senha, funcao: m.role, ajustes: m.permissoes, site: window.location.origin }));
+  }, [senha, m]);
+  const numero = fone.replace(/\D/g, "").replace(/^55/, "");
+  const linkZap = `https://wa.me/${numero.length >= 10 ? "55" + numero : ""}?text=${encodeURIComponent(texto)}`;
+  async function copiar() {
+    try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* sem área de transferência: a pessoa copia do campo */ }
+  }
+  return (
+    <section ref={caixa} aria-label={`Enviar acesso para ${m.nome}`} className="scroll-mt-4 space-y-3 rounded-3xl border-2 border-lima bg-white p-5 shadow-sm">
+      <div className="flex items-start gap-2">
+        <h2 className="flex-1 text-lg font-extrabold text-roxo">Enviar acesso para {m.nome}</h2>
+        <button onClick={onFechar} className="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-bold">Fechar</button>
+      </div>
+      {!senha ? (
+        <div className="space-y-3 rounded-2xl bg-creme p-4 text-sm">
+          <p>A senha atual não fica guardada no sistema (por segurança). Para mandar o acesso, crie uma senha nova. A senha antiga de {m.nome.split(" ")[0]} deixa de funcionar.</p>
+          <button disabled={trocando} onClick={async () => { setTrocando(true); await onNovaSenha(gerarSenha()); setTrocando(false); }} className="botao !min-h-[44px] !py-2">
+            {trocando ? "Criando…" : "Criar nova senha e montar a mensagem"}
+          </button>
+        </div>
+      ) : (
+        <>
+          <label className="block"><span className="rotulo">Mensagem (dá para editar antes de enviar)</span>
+            <textarea className="campo font-mono text-[13px] leading-relaxed" rows={14} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          </label>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-[200px] flex-1"><span className="rotulo">WhatsApp da pessoa (opcional)</span>
+              <input className="campo" inputMode="tel" placeholder="(83) 9 9999-9999" value={fone} onChange={(e) => setFone(e.target.value)} />
+            </label>
+            <a href={linkZap} target="_blank" rel="noopener noreferrer" className="botao !min-h-[48px] !bg-whats !py-2 !text-white">Enviar pelo WhatsApp</a>
+            <button type="button" onClick={copiar} className="rounded-full bg-roxo/10 px-5 py-3 text-sm font-extrabold text-roxo">{copiado ? "✓ Copiado" : "Copiar texto"}</button>
+          </div>
+          <p className="text-xs text-roxo/60">Sem número, o WhatsApp abre para você escolher o contato. A mensagem tem a senha: mande só para a própria pessoa.</p>
+        </>
+      )}
+    </section>
   );
 }

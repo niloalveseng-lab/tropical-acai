@@ -5,6 +5,7 @@ import { PAGAMENTO } from "@/lib/pedidos/comanda";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { brl, Cartao, type Aviso } from "./comum";
 import Extrato from "./Extrato";
+import type { TipoRelatorio } from "./relatorio";
 import { CAT_CONTA, CATEGORIAS, dataBr, num, PAGO_COM } from "./estoqueComum";
 
 type Conta = { id: string; descricao: string; categoria: string; valor: number; vencimento: string; pago_em: string | null; pago_com: string | null; reembolsado_em: string | null; compra_id: string | null; despesa_fixa_id: string | null; obs: string | null };
@@ -40,6 +41,7 @@ export default function Financeiro({ avisar }: { avisar: Aviso }) {
   const [aba, setAba] = useState<"resumo" | "extrato" | "contas" | "ifood" | "config">("resumo");
   const [periodo, setPeriodo] = useState<{ de: string; ate: string } | null>(null); // null = mês selecionado
   const [novaConta, setNovaConta] = useState(false);
+  const [relatorio, setRelatorio] = useState(false);
 
   const carregar = useCallback(async () => {
     const sb = supabaseNavegador();
@@ -120,12 +122,15 @@ export default function Financeiro({ avisar }: { avisar: Aviso }) {
         <button onClick={() => { setMes(somaMes(mes, -1)); setPeriodo(null); }} aria-label="Mês anterior" className="grid h-10 w-10 place-items-center rounded-full bg-creme font-extrabold">←</button>
         <span className="min-w-[160px] text-center text-lg font-extrabold text-roxo">{titulo(nomeMes(mes))}</span>
         <button onClick={() => { setMes(somaMes(mes, 1)); setPeriodo(null); }} disabled={mesAtual} aria-label="Próximo mês" className="grid h-10 w-10 place-items-center rounded-full bg-creme font-extrabold disabled:opacity-30">→</button>
+        <button onClick={() => setRelatorio((x) => !x)} aria-expanded={relatorio} className="rounded-full bg-lima px-4 py-2 text-sm font-extrabold text-roxo-escuro">📊 Relatório em planilha</button>
         <div role="tablist" className="ml-auto flex flex-wrap gap-1.5">
           {([["resumo", "Resultado"], ["extrato", "Entradas e saídas"], ["contas", `Contas${vencidas.length ? ` (${vencidas.length}!)` : ""}`], ["ifood", "Vendas fora do sistema"], ["config", "Fixas e taxas"]] as const).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)} className={`rounded-full px-3.5 py-2 text-sm font-extrabold ${aba === k ? "bg-roxo text-white" : "bg-creme text-roxo"}`}>{n}</button>
           ))}
         </div>
       </div>
+
+      {relatorio && <PainelRelatorio mes={mes} hoje={hoje} avisar={avisar} onFechar={() => setRelatorio(false)} />}
 
       {(vencidas.length > 0 || proximas.length > 0) && aba !== "contas" && (
         <button onClick={() => setAba("contas")} className={`w-full rounded-2xl px-4 py-3 text-left text-sm font-bold ${vencidas.length ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
@@ -389,5 +394,59 @@ function Config({ avisar }: { avisar: Aviso }) {
         </ul>
       </Cartao>
     </>
+  );
+}
+
+/** Semanas (segunda a domingo) das últimas 10 semanas; a atual vai até hoje. */
+function semanas(hoje: string) {
+  const d = new Date(hoje + "T12:00:00Z");
+  const seg = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5);
+  return Array.from({ length: 10 }, (_, i) => {
+    const ini = new Date(seg.getTime() - i * 7 * 864e5).toISOString().slice(0, 10);
+    const fim = new Date(seg.getTime() - i * 7 * 864e5 + 6 * 864e5).toISOString().slice(0, 10);
+    return { de: ini, ate: fim > hoje ? hoje : fim, atual: i === 0 };
+  });
+}
+
+function PainelRelatorio({ mes, hoje, avisar, onFechar }: { mes: string; hoje: string; avisar: Aviso; onFechar: () => void }) {
+  const [tipo, setTipo] = useState<TipoRelatorio>("mensal");
+  const lista = semanas(hoje);
+  const [semana, setSemana] = useState(1); // padrão: a última semana completa
+  const [gerando, setGerando] = useState(false);
+  const periodo = tipo === "mensal" ? { de: mes + "-01", ate: ultimoDia(mes, hoje) } : lista[semana];
+  const dm = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
+  async function baixar() {
+    setGerando(true);
+    try {
+      const { gerarRelatorio } = await import("./relatorio");
+      const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Fortaleza", dateStyle: "short", timeStyle: "short" });
+      const nome = await gerarRelatorio(tipo, periodo.de, periodo.ate, hoje, agora);
+      avisar("ok", `Planilha pronta: ${nome}`);
+    } catch (e) { avisar("erro", "Não foi possível gerar: " + (e as Error).message); }
+    setGerando(false);
+  }
+  return (
+    <Cartao titulo="Relatório em planilha" dica="Arquivo Excel com a logo: resumo do resultado, vendas por dia, entradas e saídas, contas e mais vendidos. Abre no Excel, Google Planilhas e no celular.">
+      <div className="flex flex-wrap items-end gap-3">
+        <div role="radiogroup" aria-label="Tipo de relatório" className="flex gap-1.5">
+          {(["mensal", "semanal"] as const).map((t) => (
+            <button key={t} role="radio" aria-checked={tipo === t} onClick={() => setTipo(t)} className={`rounded-full px-4 py-2 text-sm font-extrabold ${tipo === t ? "bg-roxo text-white" : "bg-creme text-roxo"}`}>{t === "mensal" ? "Mensal" : "Semanal"}</button>
+          ))}
+        </div>
+        {tipo === "mensal" ? (
+          <p className="pb-2 text-sm font-bold text-roxo">{titulo(nomeMes(mes))}{mes === hoje.slice(0, 7) ? ` (até ${dm(hoje)})` : ""} <span className="font-semibold text-roxo/60">· troque o mês nas setas acima</span></p>
+        ) : (
+          <label><span className="rotulo">Semana (segunda a domingo)</span>
+            <select className="campo !w-auto" value={semana} onChange={(e) => setSemana(Number(e.target.value))}>
+              {lista.map((s, i) => <option key={s.de} value={i}>{dm(s.de)} a {dm(s.ate)}{s.atual ? " (esta semana, até hoje)" : ""}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="ml-auto flex gap-2">
+          <button onClick={onFechar} className="rounded-full bg-gray-100 px-4 py-2.5 text-sm font-bold">Fechar</button>
+          <button onClick={baixar} disabled={gerando} className="botao !min-h-[44px] !py-2">{gerando ? "Gerando…" : "Baixar planilha"}</button>
+        </div>
+      </div>
+    </Cartao>
   );
 }
