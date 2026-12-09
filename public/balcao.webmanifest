@@ -1,0 +1,17 @@
+{
+  "id": "/balcao",
+  "name": "Balcão · Tropical Açaí",
+  "short_name": "Balcão",
+  "description": "Pedidos, caixa, estoque e financeiro do Tropical Açaí.",
+  "start_url": "/balcao",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F8F4EE",
+  "theme_color": "#421268",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icones/balcao-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/balcao-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/balcao-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
