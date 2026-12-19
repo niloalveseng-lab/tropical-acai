@@ -2,6 +2,7 @@
 import EditarVenda, { EVENTO_EDITADO } from "./EditarVenda";
 import HojeResumo from "./HojeResumo";
 import HistoricoPedido from "./HistoricoPedido";
+import Notificacoes from "./Notificacoes";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -268,6 +269,7 @@ export default function Balcao() {
             🔔 Toque em qualquer lugar da tela para ligar o som <span className="block text-sm font-semibold">O navegador só libera som depois do primeiro toque. Depois disso fica ligado enquanto a página estiver aberta.</span>
           </button>
         )}
+        <Notificacoes compacto />
         {erro && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{erro}</p>}
 
         <div className="mt-5 flex items-end justify-between gap-3">
@@ -506,9 +508,10 @@ function PainelSom({ cfg, onMudar, testar, onFechar }: { cfg: ConfigSom; onMudar
   return (
     <section aria-label="Configurar som" className="mt-4 space-y-4 rounded-3xl bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-center gap-2">
-        <h2 className="flex-1 text-lg font-extrabold text-roxo">Som de novos pedidos</h2>
+        <h2 className="flex-1 text-lg font-extrabold text-roxo">Som e notificações</h2>
         <button onClick={onFechar} className="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-bold">Fechar</button>
       </div>
+      <Notificacoes />
       <label className="flex items-center gap-3 rounded-2xl bg-creme p-3 font-bold">
         <input type="checkbox" className="h-6 w-6 accent-roxo" checked={cfg.ligado} onChange={(e) => mudar({ ligado: e.target.checked })} />
         <span className="flex-1">Som ligado<span className="block text-xs font-semibold text-roxo/60">Fica salvo neste aparelho. Desligue em aparelhos que não ficam no balcão.</span></span>

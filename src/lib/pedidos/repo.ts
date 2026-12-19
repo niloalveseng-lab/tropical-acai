@@ -1,3 +1,4 @@
+import { avisarPedidoNovo } from "@/lib/push/enviar";
 import { randomBytes } from "node:crypto";
 import { createClient as createAdmin } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -101,6 +102,7 @@ function repoSupabase(): PedidosRepo {
         order_id: o.id, nome: l.nome, descricao: l.descricao, detalhes: l.detalhes, quantidade: l.qtd, preco_unitario: l.precoUnitario, total: l.total,
       })));
       if (e2) { await sb.from("orders").delete().eq("id", o.id); throw new Error("Falha ao gravar os itens: " + e2.message); }
+      if (!p.online) await avisarPedidoNovo({ numero: o.numero, nome: p.nome, total: p.total, tipo: p.tipo });
       return { ...publico(codigo, o.numero, p.online ? "aguardando_pagamento" : "novo", o.created_at, p), id: o.id };
     },
     async salvarCobranca(id, c) {

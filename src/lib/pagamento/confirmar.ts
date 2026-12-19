@@ -1,3 +1,4 @@
+import { avisarPedidoNovo } from "@/lib/push/enviar";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PagamentoMP } from "./mp";
 
@@ -33,7 +34,8 @@ export async function aplicarPagamento(sb: SupabaseClient, pg: PagamentoMP): Pro
 
   if (d === "aprovar") {
     // Só muda se ainda estiver aguardando: dois avisos ao mesmo tempo não liberam duas vezes.
-    await sb.from("orders").update({ status: "novo", pago: true, forma_pagamento: metodo(pg) }).eq("id", pedido.id).eq("status", "aguardando_pagamento");
+    const { data: liberado } = await sb.from("orders").update({ status: "novo", pago: true, forma_pagamento: metodo(pg) }).eq("id", pedido.id).eq("status", "aguardando_pagamento").select("numero,cliente_nome,total,tipo").maybeSingle();
+    if (liberado) await avisarPedidoNovo({ numero: liberado.numero, nome: liberado.cliente_nome, total: Number(liberado.total), tipo: liberado.tipo });
   }
   if (d === "valor_divergente") console.error("[mp] valor pago diferente do pedido", pedido.id, pg.id, pg.transaction_amount, pedido.total);
   return d;
