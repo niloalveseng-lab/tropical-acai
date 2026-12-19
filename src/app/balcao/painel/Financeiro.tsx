@@ -1,4 +1,5 @@
 "use client";
+import Cmv from "./Cmv";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agoraSousa } from "@/lib/pricing";
 import { PAGAMENTO } from "@/lib/pedidos/comanda";
@@ -38,7 +39,7 @@ export default function Financeiro({ avisar }: { avisar: Aviso }) {
   const [contas, setContas] = useState<Conta[]>([]);
   const [externas, setExternas] = useState<Externa[]>([]);
   const [pagando, setPagando] = useState<Conta | null>(null);
-  const [aba, setAba] = useState<"resumo" | "extrato" | "contas" | "ifood" | "config">("resumo");
+  const [aba, setAba] = useState<"resumo" | "cmv" | "extrato" | "contas" | "ifood" | "config">("resumo");
   const [periodo, setPeriodo] = useState<{ de: string; ate: string } | null>(null); // null = mês selecionado
   const [novaConta, setNovaConta] = useState(false);
   const [relatorio, setRelatorio] = useState(false);
@@ -124,7 +125,7 @@ export default function Financeiro({ avisar }: { avisar: Aviso }) {
         <button onClick={() => { setMes(somaMes(mes, 1)); setPeriodo(null); }} disabled={mesAtual} aria-label="Próximo mês" className="grid h-10 w-10 place-items-center rounded-full bg-creme font-extrabold disabled:opacity-30">→</button>
         <button onClick={() => setRelatorio((x) => !x)} aria-expanded={relatorio} className="rounded-full bg-lima px-4 py-2 text-sm font-extrabold text-roxo-escuro">📊 Relatório em planilha</button>
         <div role="tablist" className="ml-auto flex flex-wrap gap-1.5">
-          {([["resumo", "Resultado"], ["extrato", "Entradas e saídas"], ["contas", `Contas${vencidas.length ? ` (${vencidas.length}!)` : ""}`], ["ifood", "Vendas fora do sistema"], ["config", "Fixas e taxas"]] as const).map(([k, n]) => (
+          {([["resumo", "Resultado"], ["cmv", "CMV e custo/kg"], ["extrato", "Entradas e saídas"], ["contas", `Contas${vencidas.length ? ` (${vencidas.length}!)` : ""}`], ["ifood", "Vendas fora do sistema"], ["config", "Fixas e taxas"]] as const).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)} className={`rounded-full px-3.5 py-2 text-sm font-extrabold ${aba === k ? "bg-roxo text-white" : "bg-creme text-roxo"}`}>{n}</button>
           ))}
         </div>
@@ -153,6 +154,7 @@ export default function Financeiro({ avisar }: { avisar: Aviso }) {
           </span>
         </div>
       )}
+      {aba === "cmv" && <Cmv mes={mes} hoje={hoje} avisar={avisar} />}
       {aba === "extrato" && <Extrato de={periodo?.de ?? mes + "-01"} ate={periodo?.ate ?? ultimoDia(mes, hoje)} avisar={avisar} />}
 
       {pagando && <Pagar conta={pagando} hoje={hoje} avisar={avisar} onFim={(ok) => { setPagando(null); if (ok) carregar(); }} />}
