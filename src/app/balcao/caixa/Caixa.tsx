@@ -1,4 +1,5 @@
 "use client";
+import { apagarAberta, gravarAberta, listarAbertas, reordenarAbertas } from "@/lib/caixa/abertas";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -50,6 +51,8 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   const [abertas, setAbertas] = useState<VendaAberta[]>([]);
   const [focoKg, setFocoKg] = useState(0);
   const [restaurado, setRestaurado] = useState(false);
+  /** true = vendas em aberto no banco (todos os aparelhos); false = só neste navegador. */
+  const [remoto, setRemoto] = useState(false);
   const [, setRelogio] = useState(0);
   useEffect(() => { const t = setInterval(() => setRelogio((x) => x + 1), 30_000); return () => clearInterval(t); }, []);
 
@@ -109,10 +112,16 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   }
   const temVenda = carrinho.length > 0 || !!cliente.trim() || !!entrega;
   /** Deixa a venda atual em aberto e libera o caixa para o próximo cliente. */
+  /** Executa a gravação no banco (se ativo) e avisa se falhar; a tela já mudou na hora. */
+  function noBanco(f: () => Promise<unknown>) {
+    if (!remoto) return;
+    f().catch((e: Error) => setAviso({ tipo: "erro", texto: "A fila de vendas em aberto não foi salva no servidor: " + e.message }));
+  }
   function deixarEmAberto() {
     if (!temVenda) return;
     const v = fotoAtual();
     setAbertas((l) => [...l, v]);
+    noBanco(() => gravarAberta(sb(), v, Date.now() / 1000));
     novoPedido();
     setAviso({ tipo: "ok", texto: `Venda de ${v.cliente.trim() || "cliente sem nome"} ficou em aberto · ${brl(v.total)}` });
   }
@@ -120,17 +129,19 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   function abrirVenda(id: string) {
     const alvo = abertas.find((v) => v.id === id); if (!alvo) return;
     const atual = temVenda ? fotoAtual() : null;
-    setAbertas((l) => { const i = l.findIndex((v) => v.id === id); const n = l.filter((v) => v.id !== id); if (atual) n.splice(i, 0, { ...atual, criadaEm: Date.now() }); return n; });
+    const i = abertas.findIndex((v) => v.id === id);
+    const n = abertas.filter((v) => v.id !== id); if (atual) n.splice(i, 0, { ...atual, criadaEm: Date.now() });
+    setAbertas(n);
+    noBanco(async () => { await apagarAberta(sb(), id); if (atual) { await gravarAberta(sb(), atual, i + 1); await reordenarAbertas(sb(), n.map((v) => v.id)); } });
     carregar(alvo);
     setAviso(null);
   }
   function moverVenda(id: string, passo: -1 | 1) {
-    setAbertas((l) => {
-      const i = l.findIndex((v) => v.id === id); if (i < 0) return l;
-      const n = [...l]; const [v] = n.splice(i, 1);
-      n.splice(Math.max(0, Math.min(n.length, i + passo)), 0, v);
-      return n;
-    });
+    const i = abertas.findIndex((v) => v.id === id); if (i < 0) return;
+    const n = [...abertas]; const [v] = n.splice(i, 1);
+    n.splice(Math.max(0, Math.min(n.length, i + passo)), 0, v);
+    setAbertas(n);
+    noBanco(() => reordenarAbertas(sb(), n.map((x) => x.id)));
   }
 
   // Restaura vendas em aberto e a venda em andamento depois de recarregar a página.
@@ -138,12 +149,33 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
     if (restaurado) return;
     const salvas = lerLocal<VendaAberta[]>(CHAVE_ABERTAS);
     if (salvas?.length) setAbertas(salvas);
+    if (!c.demo) {
+      // Tenta o banco; se a tabela existir, ele passa a ser a fonte da fila (e as do navegador sobem para lá).
+      listarAbertas(sb()).then(async (doBanco) => {
+        if (!doBanco) return;
+        const novas = (salvas ?? []).filter((v) => !doBanco.some((b) => b.id === v.id));
+        for (const [k, v] of novas.entries()) await gravarAberta(sb(), v, Date.now() / 1000 + k).catch(() => {});
+        gravarLocal(CHAVE_ABERTAS, null);
+        setAbertas([...doBanco, ...novas] as VendaAberta[]);
+        setRemoto(true);
+      });
+    }
     const atual = lerLocal<VendaAberta>(CHAVE_ATUAL);
     if (atual) carregar(atual);
     setRestaurado(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (restaurado) gravarLocal(CHAVE_ABERTAS, abertas.length ? abertas : null); }, [abertas, restaurado]);
+  useEffect(() => { if (restaurado && !remoto) gravarLocal(CHAVE_ABERTAS, abertas.length ? abertas : null); }, [abertas, restaurado, remoto]);
+  // Tempo real: outro aparelho mexeu na fila → recarrega.
+  useEffect(() => {
+    if (!remoto) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const cli = sb();
+    const canal = cli.channel("vendas-abertas").on("postgres_changes", { event: "*", schema: "public", table: "vendas_abertas" }, () => {
+      clearTimeout(t); t = setTimeout(() => listarAbertas(cli).then((l) => { if (l) setAbertas(l as VendaAberta[]); }), 400);
+    }).subscribe();
+    return () => { clearTimeout(t); cli.removeChannel(canal); };
+  }, [remoto, sb]);
   useEffect(() => { if (restaurado) gravarLocal(CHAVE_ATUAL, temVenda ? fotoAtual("atual") : null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carrinho, cliente, paraPreparo, canal, tipo, telefone, entrega, obs, restaurado]);
 
