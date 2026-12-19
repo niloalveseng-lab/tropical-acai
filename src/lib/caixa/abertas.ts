@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Formato da venda em aberto usado pelo caixa. */
 export type VendaAbertaBanco = {
   id: string; criadaEm: number; itens: unknown[]; cliente: string; paraPreparo: boolean;
-  canal: "balcao" | "whatsapp"; tipo: "balcao" | "retirada" | "entrega"; telefone: string; entrega: unknown; obs: string; total: number;
+  canal: "balcao" | "whatsapp" | "ifood"; tipo: "balcao" | "retirada" | "entrega"; telefone: string; entrega: unknown; obs: string; total: number;
 };
 type Linha = { id: string; cliente: string; itens: unknown[]; ajustes: Record<string, unknown>; total: number; ordem: number; criada_em: string };
 

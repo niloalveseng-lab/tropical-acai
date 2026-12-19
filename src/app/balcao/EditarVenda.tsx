@@ -12,7 +12,7 @@ export const EVENTO_EDITADO = "tropical:pedido-editado";
 
 /** Formulário para corrigir uma venda já registrada. */
 export default function EditarVenda({ p, onFechar }: { p: PedidoBalcao; onFechar: () => void }) {
-  const online = ["pix_online", "cartao_online"].includes(p.forma_pagamento);
+  const online = ["pix_online", "cartao_online", "ifood"].includes(p.forma_pagamento);
   const total = Number(p.total);
   const inicial: FormaEditavel = (FORMAS_EDITAVEIS as readonly string[]).includes(p.forma_pagamento) ? (p.forma_pagamento as FormaEditavel) : "pix";
   const [cliente, setCliente] = useState(p.cliente_nome ?? "");
@@ -56,7 +56,7 @@ export default function EditarVenda({ p, onFechar }: { p: PedidoBalcao; onFechar
       </div>
       <label className="block"><span className="rotulo">Observação</span><input className="campo !py-2" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={300} /></label>
 
-      {online ? <p className="rounded-xl bg-creme px-3 py-2 text-xs font-semibold text-roxo/70">Pago online — a forma de pagamento não muda por aqui.</p> : (
+      {online ? <p className="rounded-xl bg-creme px-3 py-2 text-xs font-semibold text-roxo/70">Pago online (site ou iFood) — a forma de pagamento não muda por aqui.</p> : (
         <fieldset className="space-y-2">
           <legend className="rotulo">Pagamento</legend>
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-creme p-1">

@@ -20,14 +20,16 @@ const coord = z.number().finite();
 export const vendaSchema = z.object({
   itens: z.array(itemSchema).min(1, "Adicione pelo menos um item").max(40),
   // Pago agora: uma ou mais formas. Cobrar na entrega/retirada: vazio + formaPrevista.
-  pagamentos: z.array(z.object({ metodo: z.enum(METODOS), valor: z.number().positive().max(100000) })).max(4).default([]),
+  pagamentos: z.array(z.object({ metodo: z.enum([...METODOS, "ifood"]), valor: z.number().positive().max(100000) })).max(4).default([]),
+  /** iFood: valor total cobrado no app (o cardápio do iFood pode ter preço diferente). Vazio = preço da loja. */
+  totalIfood: z.number().positive().max(100000).optional(),
   cobrarDepois: z.boolean().default(false),
   formaPrevista: z.enum(METODOS).optional(),
   recebido: z.number().positive().max(100000).optional(), // dinheiro entregue pelo cliente (para o troco)
   cliente: z.string().trim().max(60).optional(),
   telefone: z.string().trim().max(20).optional(),
   paraPreparo: z.boolean().default(false), // balcão: true = entra na fila "Em preparo"; false = já entregue
-  canal: z.enum(["balcao", "whatsapp"]).default("balcao"),
+  canal: z.enum(["balcao", "whatsapp", "ifood"]).default("balcao"),
   tipo: z.enum(["balcao", "retirada", "entrega"]).default("balcao"),
   entrega: z.object({
     endereco: z.string().trim().min(3, "Informe o endereço da entrega").max(200),
@@ -46,10 +48,10 @@ export type LojaEntrega = { lat: number; lng: number; faixas: Faixa[]; pedidoMin
 
 export type VendaMontada = {
   linhas: PricedItem[]; subtotal: number; taxa: number; total: number;
-  pagamentos: { metodo: Metodo; valor: number }[];
-  forma: Metodo | "misto"; pago: boolean; recebido: number | null; troco: number;
+  pagamentos: { metodo: Metodo | "ifood"; valor: number }[];
+  forma: Metodo | "misto" | "ifood"; pago: boolean; recebido: number | null; troco: number;
   cliente: string | null; telefone: string | null; paraPreparo: boolean;
-  canal: "balcao" | "whatsapp"; tipo: "balcao" | "retirada" | "entrega";
+  canal: "balcao" | "whatsapp" | "ifood"; tipo: "balcao" | "retirada" | "entrega";
   entrega: { endereco: string; referencia: string | null; lat: number; lng: number; distanciaKm: number } | null;
   status: "preparo" | "entregue"; observacao: string | null;
 };
@@ -61,6 +63,16 @@ export function montarVenda(c: Catalog, entrada: unknown, agora = agoraSousa(), 
   let linhas: PricedItem[], subtotal: number;
   try { ({ linhas, subtotal } = priceCart(c, v.itens as CartItem[], agora)); }
   catch (e) { if (e instanceof PricingError) throw new VendaError(e.message); throw e; }
+
+  // iFood: o app recebe o pagamento e faz a entrega; entra pago, sem taxa da loja, direto para a fila de preparo.
+  if (v.canal === "ifood") {
+    const total = cents(v.totalIfood ?? subtotal);
+    return {
+      linhas, subtotal, taxa: 0, total, pagamentos: [{ metodo: "ifood", valor: total }], forma: "ifood", pago: true, recebido: null, troco: 0,
+      cliente: v.cliente || null, telefone: v.telefone?.replace(/\D/g, "") || null, paraPreparo: v.paraPreparo,
+      canal: "ifood", tipo: "retirada", entrega: null, status: v.paraPreparo ? "preparo" : "entregue", observacao: v.observacao || null,
+    };
+  }
 
   // Entrega: a taxa é calculada aqui pela distância, igual ao site. O navegador não manda taxa.
   let taxa = 0, entrega: VendaMontada["entrega"] = null;
@@ -77,6 +89,7 @@ export function montarVenda(c: Catalog, entrada: unknown, agora = agoraSousa(), 
   if (v.tipo !== "balcao" && !v.cliente) throw new VendaError("Informe o nome do cliente");
   const total = cents(subtotal + taxa);
 
+  if (v.pagamentos.some((p) => p.metodo === "ifood")) throw new VendaError("Pagamento iFood só em pedido do iFood");
   let pagamentos: { metodo: Metodo; valor: number }[] = [], forma: Metodo | "misto", dinheiro = 0;
   if (v.cobrarDepois) {
     if (v.tipo === "balcao") throw new VendaError("No balcão o pagamento é na hora");
@@ -88,7 +101,7 @@ export function montarVenda(c: Catalog, entrada: unknown, agora = agoraSousa(), 
     if (!v.pagamentos.length) throw new VendaError("Escolha a forma de pagamento");
     // Junta linhas repetidas da mesma forma e confere a soma.
     const soma = new Map<Metodo, number>();
-    for (const p of v.pagamentos) soma.set(p.metodo, cents((soma.get(p.metodo) ?? 0) + p.valor));
+    for (const p of v.pagamentos) soma.set(p.metodo as Metodo, cents((soma.get(p.metodo as Metodo) ?? 0) + p.valor));
     pagamentos = Array.from(soma, ([metodo, valor]) => ({ metodo, valor }));
     const pago = cents(pagamentos.reduce((s, p) => s + p.valor, 0));
     if (pago !== total) throw new VendaError(`Os pagamentos somam ${reais(pago)}, mas o total é ${reais(total)}`);

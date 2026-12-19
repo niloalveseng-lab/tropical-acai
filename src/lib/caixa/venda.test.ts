@@ -62,3 +62,22 @@ describe("pedido de WhatsApp com entrega pelo caixa", () => {
     expect(() => montarVenda(c, { itens: [acai], cobrarDepois: true, formaPrevista: "pix" }, agora, loja)).toThrow(/na hora/);
   });
 });
+
+describe("pedido do iFood", () => {
+  it("entra pago pelo iFood, sem taxa, com o total do app quando informado", () => {
+    const v = montarVenda(c, { itens: [acai], canal: "ifood", paraPreparo: true, totalIfood: 25.5 }, agora);
+    expect(v.canal).toBe("ifood");
+    expect(v.forma).toBe("ifood");
+    expect(v.pago).toBe(true);
+    expect(v.total).toBe(25.5);
+    expect(v.subtotal).toBe(size.preco);
+    expect(v.pagamentos).toEqual([{ metodo: "ifood", valor: 25.5 }]);
+    expect(v.status).toBe("preparo");
+  });
+  it("usa o preço da loja sem total do app", () => {
+    expect(montarVenda(c, { itens: [acai], canal: "ifood" }, agora).total).toBe(size.preco);
+  });
+  it("recusa forma iFood fora do canal iFood", () => {
+    expect(() => montarVenda(c, { itens: [acai], pagamentos: [{ metodo: "ifood", valor: size.preco }] }, agora)).toThrow(/iFood/);
+  });
+});

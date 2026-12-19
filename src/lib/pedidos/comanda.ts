@@ -10,7 +10,7 @@ export type PedidoBalcao = {
   order_items: ItemBalcao[];
 };
 
-export const PAGAMENTO: Record<string, string> = { pix: "PIX", cartao: "Cartão", dinheiro: "Dinheiro", pix_online: "PIX online", cartao_online: "Cartão online", debito: "Débito", credito: "Crédito", misto: "Misto" };
+export const PAGAMENTO: Record<string, string> = { pix: "PIX", cartao: "Cartão", dinheiro: "Dinheiro", pix_online: "PIX online", cartao_online: "Cartão online", debito: "Débito", credito: "Crédito", misto: "Misto", ifood: "iFood" };
 export const brl = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 
@@ -47,7 +47,7 @@ export function linkMapa(p: PedidoBalcao) {
 export function textoComanda(p: PedidoBalcao, colunas = 32, comNome = true) {
   const l: string[] = [];
   if (comNome) l.push("TROPICAL AÇAÍ");
-  l.push(`PEDIDO #${p.numero}  ${hora(p.created_at)}${p.canal === "whatsapp" ? "  (WhatsApp)" : p.canal === "site" ? "  (Site)" : ""}`, p.tipo === "entrega" ? "ENTREGA" : p.tipo === "retirada" ? "RETIRADA" : "BALCÃO", "-".repeat(colunas));
+  l.push(`PEDIDO #${p.numero}  ${hora(p.created_at)}${p.canal === "whatsapp" ? "  (WhatsApp)" : p.canal === "site" ? "  (Site)" : p.canal === "ifood" ? "  (iFood)" : ""}`, p.tipo === "entrega" ? "ENTREGA" : p.tipo === "retirada" ? "RETIRADA" : "BALCÃO", "-".repeat(colunas));
   if (p.cliente_nome) l.push(`Cliente: ${p.cliente_nome}`);
   if (p.cliente_telefone) l.push(`Fone: ${p.cliente_telefone}`);
   if (p.tipo === "entrega") { if (p.endereco) l.push(`End.: ${p.endereco}`); if (p.bairro) l.push(`Ref.: ${p.bairro}`); }

@@ -22,7 +22,7 @@ export async function PATCH(req: Request) {
     const { data: o } = await sb.from("orders").select("id,numero,total,forma_pagamento,pago,status,observacao").eq("id", e.id).single();
     if (!o) throw new Recusado("Pedido não encontrado.");
     if (o.status === "cancelado") throw new Recusado("Pedido cancelado não pode ser editado.");
-    const online = ["pix_online", "cartao_online"].includes(o.forma_pagamento);
+    const online = ["pix_online", "cartao_online", "ifood"].includes(o.forma_pagamento);
     if (online && (e.pagamentos || e.pago === false)) throw new Recusado("Pagamento online não pode ser alterado por aqui.");
 
     const mudar: Record<string, unknown> = { operador, updated_at: new Date().toISOString() };
@@ -49,6 +49,11 @@ export async function PATCH(req: Request) {
 
     const { data: novo, error } = await sb.from("orders").update(mudar).eq("id", o.id).select("id,numero,forma_pagamento,pago,cliente_nome,cliente_telefone,observacao,troco_para").single();
     if (error) throw new Error(error.message);
+    // Motivo da correção no histórico (a linha é criada pelo gatilho do banco; se a tabela não existir, segue).
+    if (e.motivo) {
+      const { data: h } = await sb.from("pedido_historico").select("id").eq("order_id", o.id).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+      if (h) await sb.from("pedido_historico").update({ motivo: e.motivo }).eq("id", h.id);
+    }
     return NextResponse.json({ ok: true, pedido: novo });
   } catch (e) {
     if (e instanceof AcessoNegado) return NextResponse.json({ erro: e.message }, { status: 403 });

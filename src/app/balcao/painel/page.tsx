@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEquipe } from "@/lib/equipe/useEquipe";
 import { carregarDados, type Aviso, type Dados } from "./comum";
-import Esgotado from "./Esgotado";
-import Cardapio from "./Cardapio";
-import LojaConfig from "./LojaConfig";
-import Relatorios from "./Relatorios";
-import Lista from "./Lista";
-import Compras from "./Compras";
-import Estoque from "./Estoque";
-import Financeiro from "./Financeiro";
-import Fornecedores from "./Fornecedores";
+import dynamic from "next/dynamic";
+
+// Cada aba carrega só quando é aberta (o painel abre mais rápido no celular).
+const carregando = () => <p className="py-10 text-center font-semibold text-roxo/60">Carregando…</p>;
+const Esgotado = dynamic(() => import("./Esgotado"), { loading: carregando });
+const Cardapio = dynamic(() => import("./Cardapio"), { loading: carregando });
+const LojaConfig = dynamic(() => import("./LojaConfig"), { loading: carregando });
+const Relatorios = dynamic(() => import("./Relatorios"), { loading: carregando });
+const Lista = dynamic(() => import("./Lista"), { loading: carregando });
+const Compras = dynamic(() => import("./Compras"), { loading: carregando });
+const Estoque = dynamic(() => import("./Estoque"), { loading: carregando });
+const Financeiro = dynamic(() => import("./Financeiro"), { loading: carregando });
+const Fornecedores = dynamic(() => import("./Fornecedores"), { loading: carregando });
 
 const ABAS = [
   { id: "esgotado", nome: "Esgotado hoje" },
@@ -24,6 +28,14 @@ const ABAS = [
   { id: "fornecedores", nome: "Fornecedores" },
   { id: "financeiro", nome: "Financeiro" },
   { id: "relatorios", nome: "Relatórios" },
+] as const;
+
+/** As abas agrupadas em seções. */
+const SECOES = [
+  { id: "operacao", nome: "Operação", icone: "⚡", abas: ["esgotado", "lista"] },
+  { id: "cardapio", nome: "Cardápio", icone: "🍧", abas: ["cardapio", "loja"] },
+  { id: "estoque", nome: "Compras e estoque", curto: "Estoque", icone: "📦", abas: ["compras", "estoque", "fornecedores"] },
+  { id: "financeiro", nome: "Financeiro", icone: "💰", abas: ["financeiro", "relatorios"] },
 ] as const;
 
 /** Qual permissão libera cada aba. A lista de compras é de toda a equipe. */
@@ -52,11 +64,13 @@ export default function Painel() {
   const abas = ABAS.filter((a) => { const p = a.id in PERMISSAO_DA_ABA ? PERMISSAO_DA_ABA[a.id] : a.id; return p === null || eu.pode[p] || (p === "estoque" && eu.pode.financeiro); });
   if (!abas.length) return <main className="grid min-h-dvh place-items-center p-6 text-center"><div className="space-y-3"><p className="font-semibold">Você ainda não tem acesso a nenhuma parte do painel.</p><Link href="/balcao" className="botao">Voltar aos pedidos</Link></div></main>;
   const atual = abas.some((a) => a.id === aba) ? aba : abas[0].id;
+  const secoes = SECOES.map((sc) => ({ ...sc, visiveis: abas.filter((a) => (sc.abas as readonly string[]).includes(a.id)) })).filter((sc) => sc.visiveis.length);
+  const secao = secoes.find((sc) => sc.visiveis.some((a) => a.id === atual));
 
   return (
     <main className="min-h-dvh bg-creme pb-24">
       <header className="sticky top-0 z-30 bg-roxo text-white shadow-lg">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-3 text-sm">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
           <Image src="/img/logo.png" alt="Tropical Açaí" width={92} height={38} />
           <span className="font-extrabold">Painel</span>
           <div className="ml-auto flex gap-2">
@@ -65,9 +79,19 @@ export default function Painel() {
             <Link href="/" target="_blank" className="rounded-full bg-lima px-3 py-1.5 font-extrabold text-roxo-escuro">Ver site ↗</Link>
           </div>
         </div>
-        <div role="tablist" className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 pb-3">
-          {abas.map((a) => <button key={a.id} role="tab" aria-selected={atual === a.id} onClick={() => setAba(a.id)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-extrabold ${atual === a.id ? "bg-white text-roxo" : "bg-white/15 text-white"}`}>{a.nome}</button>)}
-        </div>
+        <nav aria-label="Seções do painel" className="mx-auto grid max-w-5xl grid-cols-2 gap-1.5 px-4 pb-2 sm:grid-cols-4">
+          {secoes.map((sc) => (
+            <button key={sc.id} aria-current={secao?.id === sc.id ? "page" : undefined} onClick={() => setAba(sc.visiveis[0].id)}
+              className={`flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-sm font-extrabold transition ${secao?.id === sc.id ? "bg-white text-roxo shadow" : "bg-white/10 text-white hover:bg-white/20"}`}>
+              <span aria-hidden>{sc.icone}</span>{"curto" in sc ? <><span className="sm:hidden">{sc.curto}</span><span className="hidden sm:inline">{sc.nome}</span></> : sc.nome}
+            </button>
+          ))}
+        </nav>
+        {secao && secao.visiveis.length > 1 && (
+          <div role="tablist" className="mx-auto flex max-w-5xl gap-1.5 overflow-x-auto px-4 pb-3">
+            {secao.visiveis.map((a) => <button key={a.id} role="tab" aria-selected={atual === a.id} onClick={() => setAba(a.id)} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${atual === a.id ? "bg-lima text-roxo-escuro" : "bg-white/10 text-white/90"}`}>{a.nome}</button>)}
+          </div>
+        )}
       </header>
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-4">

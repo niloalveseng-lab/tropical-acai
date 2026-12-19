@@ -22,6 +22,8 @@ export default function FluxoCompras({ insumos, avisar }: { insumos: Insumo[]; a
   const [erro, setErro] = useState("");
   const [cat, setCat] = useState("todas");
   const [aberto, setAberto] = useState<string | null>(null);
+  const [naLista, setNaLista] = useState<Set<string>>(new Set());
+  const [adicionando, setAdicionando] = useState(false);
   const hoje = hojeSousa();
 
   useEffect(() => {
@@ -34,6 +36,24 @@ export default function FluxoCompras({ insumos, avisar }: { insumos: Insumo[]; a
         setLinhas((data as unknown as Bruta[]).map((r) => { const c = Array.isArray(r.compras) ? r.compras[0] : r.compras; return { insumo_id: r.insumo_id, data: c.data, fornecedor: c.fornecedor, qtd: Number(r.qtd_estoque ?? r.quantidade) || 0, valor: Number(r.valor_total) || 0 }; }));
       }, (e) => avisar("erro", String(e)));
   }, [dias, hoje, avisar]);
+
+  useEffect(() => {
+    supabaseNavegador().from("lista_compras").select("insumo_id").is("comprado_em", null).not("insumo_id", "is", null)
+      .then(({ data }) => setNaLista(new Set((data ?? []).map((x) => x.insumo_id as string))));
+  }, []);
+  /** Coloca itens na lista de compras (quem já está na lista é ignorado). */
+  async function paraLista(ids: string[]) {
+    const novos = ids.filter((id) => !naLista.has(id)); if (!novos.length) return avisar("ok", "Já está tudo na lista de compras.");
+    setAdicionando(true);
+    const sb = supabaseNavegador();
+    const { data: { user } } = await sb.auth.getUser();
+    const res = await Promise.all(novos.map((id) => sb.from("lista_compras").insert({ insumo_id: id, pedido_por: user?.id, pedido_por_nome: "Previsão de compras" })));
+    setAdicionando(false);
+    const falhas = res.filter((r) => r.error && r.error.code !== "23505");
+    setNaLista((s) => new Set([...s, ...novos]));
+    if (falhas.length) avisar("erro", "Não foi possível adicionar: " + falhas[0].error!.message);
+    else avisar("ok", `${novos.length} item(ns) adicionado(s) à lista de compras.`);
+  }
 
   const fluxo = useMemo(() => (linhas ? analisarFluxo(linhas, insumos, hoje) : []), [linhas, insumos, hoje]);
   const semanas = useMemo(() => (linhas ? gastoPorSemana(linhas, hoje, Math.min(26, Math.ceil(dias / 7))) : []), [linhas, hoje, dias]);
@@ -100,6 +120,13 @@ export default function FluxoCompras({ insumos, avisar }: { insumos: Insumo[]; a
         </section>
       )}
 
+      {urgentes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
+          <p className="flex-1 text-sm font-bold text-amber-900">{urgentes.length} item(ns) para comprar nos próximos 7 dias{urgentes.every((u) => naLista.has(u.insumo.id)) ? " — todos já estão na lista." : "."}</p>
+          <button disabled={adicionando || urgentes.every((u) => naLista.has(u.insumo.id))} onClick={() => paraLista(urgentes.map((u) => u.insumo.id))} className="rounded-full bg-roxo px-4 py-2 text-sm font-extrabold text-white disabled:opacity-40">{adicionando ? "Adicionando…" : "🛒 Pôr todos na lista de compras"}</button>
+        </div>
+      )}
+
       <section className="rounded-3xl bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-extrabold text-roxo">Ritmo de cada item</h3>
@@ -113,7 +140,7 @@ export default function FluxoCompras({ insumos, avisar }: { insumos: Insumo[]; a
             <li key={f.insumo.id}>
               <button onClick={() => setAberto(aberto === f.insumo.id ? null : f.insumo.id)} aria-expanded={aberto === f.insumo.id} className="flex w-full items-center gap-3 py-2.5 text-left">
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${SITUACAO[f.situacao].c}`}>{SITUACAO[f.situacao].t}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate font-bold">{f.insumo.nome}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-bold">{f.insumo.nome}{naLista.has(f.insumo.id) && <span className="ml-1.5 text-[11px] font-extrabold text-emerald-700">🛒 na lista</span>}</span>
                   <span className="block text-xs text-roxo/60">{f.compras ? f.intervaloMedio != null ? `${f.compras} compras · a cada ${f.intervaloMedio.toLocaleString("pt-BR")} dias · ${qtd(f.qtdMedia, f.insumo.unidade)} por vez` : `1 compra (${qtd(f.qtdMedia, f.insumo.unidade)}) · previsão pelo cadastro: ${(FREQUENCIAS[f.insumo.frequencia] ?? f.insumo.frequencia).toLowerCase()}` : `Cadastro: ${FREQUENCIAS[f.insumo.frequencia] ?? f.insumo.frequencia}`}</span></span>
                 <span className="shrink-0 text-right text-xs"><span className="block font-extrabold text-roxo">{f.proxima ? dataBr(f.proxima).slice(0, 5) : "—"}</span><span className="text-roxo/60">{f.diasParaProxima == null ? "" : f.diasParaProxima < 0 ? `${-f.diasParaProxima} d atrasado` : f.diasParaProxima === 0 ? "hoje" : `em ${f.diasParaProxima} d`}</span></span>
               </button>
@@ -127,6 +154,10 @@ export default function FluxoCompras({ insumos, avisar }: { insumos: Insumo[]; a
                   <Dado t="Preço por unidade" v={f.precoUltimo != null ? `${brl(f.precoUltimo)}/${f.insumo.unidade}` : "—"} />
                   <Dado t="Variação do preço" v={f.variacaoPreco == null ? "—" : `${f.variacaoPreco > 0 ? "+" : ""}${f.variacaoPreco.toLocaleString("pt-BR")}%`} cor={f.variacaoPreco != null && f.variacaoPreco > 5 ? "text-red-700" : undefined} />
                   <Dado t="Fornecedor principal" v={f.fornecedorPrincipal ?? "—"} />
+                  <div className="col-span-2 sm:col-span-4">
+                    {naLista.has(f.insumo.id) ? <span className="text-xs font-extrabold text-emerald-700">✓ Já está na lista de compras</span>
+                      : <button onClick={() => paraLista([f.insumo.id])} className="rounded-full bg-roxo/10 px-3 py-1.5 text-xs font-extrabold text-roxo">🛒 Pôr na lista de compras</button>}
+                  </div>
                 </dl>
               )}
             </li>

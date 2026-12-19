@@ -1,6 +1,7 @@
 "use client";
 import EditarVenda, { EVENTO_EDITADO } from "./EditarVenda";
 import HojeResumo from "./HojeResumo";
+import HistoricoPedido from "./HistoricoPedido";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,7 +30,7 @@ type Atualizar = (p: PedidoBalcao, c: Partial<Pick<PedidoBalcao, "status" | "pag
 /** Data de hoje e de ontem em Sousa-PB (AAAA-MM-DD). */
 const diaSousa = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const ontem = () => diaSousa(new Date(Date.now() - 86_400_000));
-const CANAL: Record<string, string> = { site: "🌐 Site", balcao: "🏪 Balcão", whatsapp: "💬 WhatsApp" };
+const CANAL: Record<string, string> = { site: "🌐 Site", balcao: "🏪 Balcão", whatsapp: "💬 WhatsApp", ifood: "🛵 iFood" };
 const TIPO: Record<string, string> = { entrega: "🛵 Entrega", retirada: "🛍️ Retirada", balcao: "Na loja" };
 
 export default function Balcao() {
@@ -45,6 +46,7 @@ export default function Balcao() {
   const [conexao, setConexao] = useState<"ok" | "caiu" | "...">("...");
   const [cfgSom, setCfgSom] = useState<ConfigSom | null>(null);
   const [somLiberado, setSomLiberado] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [painelSom, setPainelSom] = useState(false);
   const [painelImp, setPainelImp] = useState(false);
   const [autoImp, setAutoImp] = useState(false);
@@ -232,12 +234,23 @@ export default function Balcao() {
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
             {eu.pode.caixa && <Link href="/balcao/caixa" className="rounded-full bg-lima px-3 py-1.5 font-extrabold text-roxo-escuro">Caixa</Link>}
-            <Link href="/balcao/painel?aba=lista" className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">🛒 Lista</Link>
-            <Link href="/balcao/painel" className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">Painel</Link>
-            {eu.pode.equipe && <Link href="/balcao/equipe" className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">Equipe</Link>}
-            <button onClick={() => setPainelSom((x) => !x)} aria-expanded={painelSom} aria-label="Som de novos pedidos" className={`rounded-full px-3 py-1.5 font-bold ${cfgSom?.ligado ? "bg-white/15 hover:bg-white/25" : "bg-red-500/80"}`}>{cfgSom?.ligado ? "🔔" : "🔕"} Som</button>
-            <button onClick={() => setPainelImp((x) => !x)} aria-expanded={painelImp} aria-label="Impressora" className={`rounded-full px-3 py-1.5 font-bold ${autoImp ? "bg-white/15 hover:bg-white/25" : "bg-white/10 hover:bg-white/20"}`}>🖨️ {autoImp ? "Auto" : "Impressora"}</button>
-            <button onClick={sair} className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">Sair</button>
+            <button onClick={() => setPainelSom((x) => !x)} aria-expanded={painelSom} aria-label="Som de novos pedidos" title="Som de novos pedidos" className={`rounded-full px-3 py-1.5 font-bold ${cfgSom?.ligado ? "bg-white/15 hover:bg-white/25" : "bg-red-500/80"}`}>{cfgSom?.ligado ? "🔔" : "🔕"}<span className="hidden sm:inline"> Som</span></button>
+            <button onClick={() => setPainelImp((x) => !x)} aria-expanded={painelImp} aria-label="Impressora" title="Impressora" className={`rounded-full px-3 py-1.5 font-bold ${autoImp ? "bg-white/15 hover:bg-white/25" : "bg-white/10 hover:bg-white/20"}`}>🖨️<span className="hidden sm:inline"> {autoImp ? "Auto" : "Impressora"}</span></button>
+            <div className="relative">
+              <button onClick={() => setMenu((x) => !x)} aria-expanded={menu} aria-haspopup="menu" className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">☰ Menu</button>
+              {menu && (
+                <>
+                  <button aria-label="Fechar menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenu(false)} />
+                  <div role="menu" className="absolute right-0 z-50 mt-2 w-52 origin-top-right overflow-hidden rounded-2xl bg-white py-1 text-roxo shadow-2xl ring-1 ring-roxo/10 animate-[surgir_.16s_ease-out]">
+                    <Link role="menuitem" href="/balcao/painel" className="block px-4 py-2.5 font-bold hover:bg-creme">⚙️ Painel</Link>
+                    <Link role="menuitem" href="/balcao/painel?aba=lista" className="block px-4 py-2.5 font-bold hover:bg-creme">🛒 Lista de compras</Link>
+                    {eu.pode.equipe && <Link role="menuitem" href="/balcao/equipe" className="block px-4 py-2.5 font-bold hover:bg-creme">👥 Equipe</Link>}
+                    <Link role="menuitem" href="/" target="_blank" className="block px-4 py-2.5 font-bold hover:bg-creme">🌐 Ver site ↗</Link>
+                    <button role="menuitem" onClick={sair} className="block w-full border-t border-roxo/10 px-4 py-2.5 text-left font-bold text-red-700 hover:bg-red-50">Sair</button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -382,6 +395,7 @@ function Detalhes({ p, onAtualizar, pode, entregadores }: { p: PedidoBalcao; onA
             {pode.cancelar && p.status !== "cancelado" && <button onClick={() => setCancelando(true)} className="rounded-full bg-red-50 px-3 py-2 font-extrabold text-red-700">Cancelar</button>}
           </div>
         )}
+        {!editando && <HistoricoPedido id={p.id} versao={p.updated_at} />}
       </div>
     </div>
   );

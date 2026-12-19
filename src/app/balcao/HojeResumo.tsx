@@ -4,7 +4,7 @@ import { useState } from "react";
 import { brl, PAGAMENTO, type PedidoBalcao } from "@/lib/pedidos/comanda";
 
 const horaSousa = (iso: string) => (new Date(iso).getUTCHours() + 21) % 24;
-const CANAL: Record<string, string> = { balcao: "Balcão", site: "Site", whatsapp: "WhatsApp" };
+const CANAL: Record<string, string> = { balcao: "Balcão", site: "Site", whatsapp: "WhatsApp", ifood: "iFood" };
 
 /** Painel rápido do dia: vendas por hora, ticket médio, formas de pagamento e canais. */
 export default function HojeResumo({ hoje }: { hoje: PedidoBalcao[] }) {

@@ -18,7 +18,7 @@ type Linha = { chave: number; item: CartItem; preco: PricedItem };
 /** Venda deixada em aberto: guarda só os itens (o preço é refeito ao reabrir). */
 type VendaAberta = {
   id: string; criadaEm: number; itens: CartItem[]; cliente: string; paraPreparo: boolean;
-  canal: "balcao" | "whatsapp"; tipo: "balcao" | "retirada" | "entrega"; telefone: string; entrega: DadosEntrega | null; obs: string; total: number;
+  canal: "balcao" | "whatsapp" | "ifood"; tipo: "balcao" | "retirada" | "entrega"; telefone: string; entrega: DadosEntrega | null; obs: string; total: number;
 };
 const CHAVE_ABERTAS = "tropical:vendas-abertas";
 const CHAVE_ATUAL = "tropical:venda-atual";
@@ -40,7 +40,8 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   const [carrinho, setCarrinho] = useState<Linha[]>([]);
   const [cliente, setCliente] = useState("");
   const [paraPreparo, setParaPreparo] = useState(false);
-  const [canal, setCanal] = useState<"balcao" | "whatsapp">("balcao");
+  const [canal, setCanal] = useState<"balcao" | "whatsapp" | "ifood">("balcao");
+  const [totalIfood, setTotalIfood] = useState("");
   const [tipo, setTipo] = useState<"balcao" | "retirada" | "entrega">("balcao");
   const [telefone, setTelefone] = useState("");
   const [entrega, setEntrega] = useState<DadosEntrega | null>(null);
@@ -78,10 +79,11 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   const total = cents(subtotal + taxa);
   const minimo = tipo === "entrega" && carrinho.length ? checarPedidoMinimo(subtotal, c.loja.pedidoMinimo) : null;
   const pendencia = !carrinho.length ? "Adicione itens"
+    : canal === "ifood" ? ""
     : tipo !== "balcao" && !cliente.trim() ? "Informe o nome do cliente"
     : tipo === "entrega" && !entrega ? "Marque o local da entrega"
     : minimo ?? "";
-  function novoPedido() { setCarrinho([]); setCliente(""); setTelefone(""); setEntrega(null); setObs(""); setParaPreparo(false); setTipo("balcao"); setCanal("balcao"); }
+  function novoPedido() { setCarrinho([]); setCliente(""); setTelefone(""); setEntrega(null); setObs(""); setParaPreparo(false); setTipo("balcao"); setCanal("balcao"); setTotalIfood(""); }
 
   function adicionar(item: CartItem) {
     try {
@@ -186,9 +188,22 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
     if (e.key === "F2") { e.preventDefault(); setAba("kg"); setFocoKg((x) => x + 1); }
     else if (e.key === "F4") { e.preventDefault(); setAba("acai"); }
     else if (e.key === "F8") { e.preventDefault(); deixarEmAberto(); }
-    else if (e.key === "F9") { e.preventDefault(); if (!pendencia && !(tipo === "entrega" && !cot?.entrega)) setModal("pagar"); }
+    else if (e.key === "F9") { e.preventDefault(); if (canal === "ifood") { if (carrinho.length && !enviandoIfood) registrarIfood(); return; } if (!pendencia && !(tipo === "entrega" && !cot?.entrega)) setModal("pagar"); }
   };
   useEffect(() => { const f = (e: KeyboardEvent) => atalhos.current(e); addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
+
+  const [enviandoIfood, setEnviandoIfood] = useState(false);
+  async function registrarIfood() {
+    setEnviandoIfood(true);
+    const t = totalIfood ? num(totalIfood) : undefined;
+    const corpo = { itens: carrinho.map((l) => l.item), canal: "ifood", tipo: "retirada", paraPreparo, cliente: cliente.trim() || undefined, observacao: obs.trim() ? `iFood ${obs.trim()}` : "iFood", totalIfood: t };
+    const r = await fetch("/api/caixa/venda", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    setEnviandoIfood(false);
+    if (!r.ok) return setAviso({ tipo: "erro", texto: (j.erro as string) ?? "Erro ao registrar o pedido do iFood" });
+    novoPedido();
+    setAviso({ tipo: "ok", texto: `Pedido iFood #${j.numero} registrado · ${brl(j.total)}`, pedidoId: j.id });
+  }
 
   async function imprimirPedido(id: string) {
     const { data } = await sb().from("orders").select(CAMPOS).eq("id", id).single();
@@ -279,9 +294,19 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
               </ul>
             )}
             <div className="mt-3 space-y-3 border-t border-roxo/10 pt-3 text-sm">
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-creme p-1" role="radiogroup" aria-label="Origem do pedido">
-                {([["balcao", "🏪 Balcão"], ["whatsapp", "💬 WhatsApp"]] as const).map(([k, v]) => <button key={k} role="radio" aria-checked={canal === k} onClick={() => { setCanal(k); if (k === "whatsapp" && tipo === "balcao") setTipo("entrega"); if (k === "balcao") setTipo("balcao"); }} className={`rounded-lg py-2 font-extrabold ${canal === k ? "bg-roxo text-white" : "text-roxo"}`}>{v}</button>)}
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-creme p-1" role="radiogroup" aria-label="Origem do pedido">
+                {([["balcao", "🏪 Balcão"], ["whatsapp", "💬 WhatsApp"], ["ifood", "🛵 iFood"]] as const).map(([k, v]) => <button key={k} role="radio" aria-checked={canal === k} onClick={() => { setCanal(k); if (k === "whatsapp" && tipo === "balcao") setTipo("entrega"); if (k === "balcao") setTipo("balcao"); if (k === "ifood") { setTipo("retirada"); setParaPreparo(true); } }} className={`rounded-lg py-2 font-extrabold ${canal === k ? (k === "ifood" ? "bg-red-600 text-white" : "bg-roxo text-white") : "text-roxo"}`}>{v}</button>)}
               </div>
+              {canal === "ifood" ? (
+                <div className="space-y-2 rounded-xl bg-red-50 p-2.5 ring-1 ring-red-100">
+                  <input className="campo !py-2" placeholder="Nome do cliente no iFood (opcional)" value={cliente} onChange={(e) => setCliente(e.target.value)} maxLength={60} />
+                  <input className="campo !py-2" placeholder="Código do pedido no iFood (opcional)" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={300} />
+                  <label className="block"><span className="text-xs font-bold text-red-900">Total cobrado no iFood (se for diferente de {brl(subtotal)})</span>
+                    <input className="campo !py-2" inputMode="decimal" placeholder={brl(subtotal)} value={totalIfood} onChange={(e) => setTotalIfood(dinheiroInput(e.target.value))} /></label>
+                  <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="h-5 w-5 accent-roxo" checked={paraPreparo} onChange={(e) => setParaPreparo(e.target.checked)} />Enviar para a fila de preparo</label>
+                  <p className="text-[11px] font-semibold text-red-900/70">Entra como pago pelo iFood. A comissão é descontada no Financeiro pela taxa “iFood” em Fixas e taxas.</p>
+                </div>
+              ) : <>
               <div className="grid grid-cols-3 gap-1 rounded-xl bg-creme p-1" role="radiogroup" aria-label="Tipo do pedido">
                 {([["balcao", "Na loja"], ["retirada", "Retirada"], ["entrega", "Entrega"]] as const).map(([k, v]) => <button key={k} role="radio" aria-checked={tipo === k} onClick={() => setTipo(k)} className={`rounded-lg py-2 font-extrabold ${tipo === k ? "bg-roxo text-white" : "text-roxo"}`}>{v}</button>)}
               </div>
@@ -296,11 +321,14 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
               ) : <button onClick={() => setModal("entrega")} className="w-full rounded-xl border-2 border-dashed border-roxo/30 py-2.5 font-extrabold text-roxo">📍 Marcar local da entrega</button>)}
               {tipo !== "balcao" && <input className="campo !py-2" placeholder="Observação (opcional)" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={300} />}
               {tipo === "balcao" && <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="h-5 w-5 accent-roxo" checked={paraPreparo} onChange={(e) => setParaPreparo(e.target.checked)} />Enviar para a fila de preparo</label>}
+              </>}
               {taxa > 0 && <div className="space-y-0.5 text-roxo/70"><div className="flex justify-between"><span>Subtotal</span><span>{brl(subtotal)}</span></div><div className="flex justify-between"><span>Entrega</span><span>{brl(taxa)}</span></div></div>}
-              <div className="flex items-baseline justify-between"><span className="font-bold">Total</span><span className="text-3xl font-extrabold text-roxo">{brl(total)}</span></div>
+              <div className="flex items-baseline justify-between"><span className="font-bold">Total</span><span className="text-3xl font-extrabold text-roxo">{brl(canal === "ifood" && totalIfood ? num(totalIfood) : total)}</span></div>
               {pendencia && carrinho.length > 0 && <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-bold text-amber-900">{pendencia}</p>}
               <div className="flex gap-2">
-                <button disabled={!!pendencia || (tipo === "entrega" && !cot?.entrega)} onClick={() => setModal("pagar")} className="botao-lima flex-1">{tipo === "balcao" ? "Receber" : "Finalizar pedido"}</button>
+                {canal === "ifood"
+                  ? <button disabled={!carrinho.length || enviandoIfood} onClick={registrarIfood} className="flex-1 rounded-full bg-red-600 py-3 font-extrabold text-white disabled:opacity-40">{enviandoIfood ? "Registrando…" : `Registrar pedido iFood · ${brl(totalIfood ? num(totalIfood) : subtotal)}`}</button>
+                  : <button disabled={!!pendencia || (tipo === "entrega" && !cot?.entrega)} onClick={() => setModal("pagar")} className="botao-lima flex-1">{tipo === "balcao" ? "Receber" : "Finalizar pedido"}</button>}
                 {temVenda && <button onClick={() => { novoPedido(); }} className="rounded-full bg-red-50 px-4 font-bold text-red-700">Limpar</button>}
               </div>
             </div>

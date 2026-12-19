@@ -37,6 +37,7 @@ export async function POST(req: Request) {
       forma_pagamento: venda.forma, pago: venda.pago, troco_para: venda.recebido, observacao: venda.observacao,
       operador, cash_session_id: caixa.id,
     }).select("id,numero").single();
+    if (error?.message.includes("order_channel")) throw new VendaError("Pedidos do iFood ainda não estão liberados no banco. Rode o SQL 0018 no Supabase (SQL Editor) e tente de novo.");
     if (error || !o) throw new Error("Falha ao gravar a venda: " + error?.message);
 
     const desfazer = async (msg: string) => { await sb.from("orders").delete().eq("id", o.id); throw new Error(msg); };
