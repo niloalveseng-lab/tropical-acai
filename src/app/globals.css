@@ -46,3 +46,26 @@ button, a, summary, label { touch-action: manipulation; }
   .pressionavel:active:not(:disabled) { transform: none; }
 }
 .sem-barra { scrollbar-width: none; } .sem-barra::-webkit-scrollbar { display: none; }
+
+/* ---------- Sistema da equipe (balcão, caixa, painel) ----------
+   Ferramenta de trabalho: fundo neutro frio, cartões brancos com borda fina, pesos mais calmos,
+   números alinhados. O roxo vira tinta e o lima fica só para ação principal. */
+.app-balcao { --fundo: #F4F2F7; --linha: rgb(66 18 104 / .09); --sombra: 0 1px 2px rgb(42 10 68 / .04), 0 8px 24px -16px rgb(42 10 68 / .18); font-feature-settings: "tnum" 1, "lnum" 1; }
+.app-balcao .bg-creme { background-color: var(--fundo); }
+.app-balcao main.min-h-dvh, .app-balcao > main { background-color: var(--fundo); }
+.app-balcao .font-extrabold { font-weight: 700; }
+.app-balcao h1.font-extrabold, .app-balcao h2.font-extrabold, .app-balcao .text-2xl.font-extrabold, .app-balcao .text-3xl.font-extrabold, .app-balcao .text-xl.font-extrabold { font-weight: 800; letter-spacing: -0.01em; }
+.app-balcao .font-bold { font-weight: 600; }
+/* Cartões: borda fina + sombra baixa no lugar de sombra pesada */
+.app-balcao :is(.rounded-3xl, .rounded-2xl).bg-white { border: 1px solid var(--linha); box-shadow: var(--sombra); }
+.app-balcao .shadow-sm { box-shadow: var(--sombra); }
+.app-balcao .campo { border-width: 1px; border-color: rgb(66 18 104 / .16); border-radius: 12px; box-shadow: 0 1px 0 rgb(42 10 68 / .03) inset; }
+.app-balcao .campo:focus { border-color: #421268; box-shadow: 0 0 0 4px rgb(66 18 104 / .10); }
+.app-balcao .botao, .app-balcao .botao-lima { border-radius: 14px; letter-spacing: .01em; box-shadow: 0 1px 0 rgb(255 255 255 / .15) inset, 0 6px 14px -8px rgb(42 10 68 / .45); }
+.app-balcao .rotulo { font-weight: 700; letter-spacing: .06em; color: rgb(66 18 104 / .6); }
+.app-balcao button, .app-balcao a { transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), transform 160ms var(--ease-out); }
+.app-balcao button:active:not(:disabled) { transform: scale(0.98); }
+/* Barra superior das telas */
+.barra-app { background: linear-gradient(180deg, #2f0b4d 0%, #2a0a44 100%); box-shadow: 0 1px 0 rgb(255 255 255 / .06) inset, 0 8px 24px -12px rgb(20 4 34 / .55); }
+@media (min-width: 1024px) { .app-balcao .com-trilho { padding-left: 76px; } }
+@media (prefers-reduced-motion: reduce) { .app-balcao button:active:not(:disabled) { transform: none; } }

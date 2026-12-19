@@ -24,6 +24,11 @@ const COR: Record<Status, string> = {
   pronto: "bg-lima text-roxo-escuro", saiu: "bg-violet-200 text-violet-900", entregue: "bg-emerald-100 text-emerald-800", cancelado: "bg-red-100 text-red-800",
 };
 
+/** Faixa colorida à esquerda de cada pedido: o status se lê de longe. */
+const FAIXA: Record<Status, string> = {
+  aguardando_pagamento: "bg-gray-300", novo: "bg-amber-400", preparo: "bg-sky-400", pronto: "bg-lima", saiu: "bg-violet-400", entregue: "bg-emerald-400", cancelado: "bg-red-400",
+};
+
 type Permissoes = Partial<Record<"caixa" | "cancelar" | "financeiro" | "esgotado" | "historico" | "relatorios" | "cardapio" | "loja" | "equipe", boolean>>;
 type Atualizar = (p: PedidoBalcao, c: Partial<Pick<PedidoBalcao, "status" | "pago" | "motivo_cancelamento" | "entregador">>) => void;
 
@@ -226,11 +231,11 @@ export default function Balcao() {
 
   return (
     <main className="min-h-dvh bg-creme pb-16">
-      <header className="sticky top-0 z-30 bg-roxo text-white shadow-lg">
+      <header className="barra-app sticky top-0 z-30 text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
-          <Image src="/img/logo.png" alt="Tropical Açaí" width={92} height={38} />
+          <Image src="/img/logo.png" alt="Tropical Açaí" width={92} height={38} className="w-[76px] sm:w-[92px]" />
           <span title={conexao === "ok" ? "Recebendo pedidos ao vivo" : "Reconectando — conferindo a cada 30 s"} className={`ml-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-bold ${conexao === "ok" ? "bg-lima text-roxo-escuro" : "bg-amber-300 text-amber-950"}`}>
-            <span className={`h-2 w-2 rounded-full ${conexao === "ok" ? "animate-pulse bg-roxo-escuro" : "bg-amber-800"}`} />{conexao === "ok" ? "Ao vivo" : "Reconectando"}
+            <span className={`h-2 w-2 rounded-full ${conexao === "ok" ? "animate-pulse bg-roxo-escuro" : "bg-amber-800"}`} /><span className="hidden sm:inline">{conexao === "ok" ? "Ao vivo" : "Reconectando"}</span>
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
             {eu.pode.caixa && <Link href="/balcao/caixa" className="rounded-full bg-lima px-3 py-1.5 font-extrabold text-roxo-escuro">Caixa</Link>}
@@ -265,17 +270,20 @@ export default function Balcao() {
         )}
         {erro && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{erro}</p>}
 
-        <div className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-          <Resumo rotulo="Novos" valor={String(novos)} destaque={novos > 0} />
-          <Resumo rotulo="Pedidos hoje" valor={String(hoje.length)} />
+        <div className="mt-5 flex items-end justify-between gap-3">
+          <div><h1 className="text-2xl font-extrabold text-roxo">Pedidos</h1><p className="text-sm font-semibold text-roxo/55">{new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Fortaleza" }).format(new Date())}</p></div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Resumo rotulo="Novos agora" valor={String(novos)} destaque={novos > 0} dica={novos ? "aguardando aceite" : "tudo aceito"} />
+          <Resumo rotulo="Pedidos hoje" valor={String(hoje.length)} dica={hoje.length ? `ticket ${brl(faturado / hoje.length)}` : "nenhum ainda"} />
           <Resumo rotulo="Vendido hoje" valor={brl(faturado)} />
-          <Resumo rotulo="A receber" valor={brl(aReceber)} />
+          <Resumo rotulo="A receber" valor={brl(aReceber)} alerta={aReceber > 0} />
         </div>
         {(eu.pode.relatorios || eu.pode.financeiro) && <HojeResumo hoje={hoje} />}
 
-        <div role="tablist" className="mt-4 flex flex-wrap gap-2">
+        <div role="tablist" className="mt-6 inline-flex flex-wrap gap-1 rounded-xl bg-roxo/[0.06] p-1">
           {([["abertos", "Em andamento"], ["concluidos", "Concluídos hoje"], ...(eu.pode.historico ? [["historico", "Dias anteriores"]] : [])] as [typeof aba, string][]).map(([k, v]) => (
-            <button key={k} role="tab" aria-selected={aba === k} onClick={() => { setAba(k); setAberto(null); }} className={`rounded-full px-4 py-2 text-sm font-extrabold ${aba === k ? "bg-roxo text-white" : "bg-white text-roxo"}`}>{v}</button>
+            <button key={k} role="tab" aria-selected={aba === k} onClick={() => { setAba(k); setAberto(null); }} className={`rounded-lg px-4 py-1.5 text-sm font-extrabold ${aba === k ? "bg-white text-roxo shadow-sm" : "text-roxo/60 hover:text-roxo"}`}>{v}</button>
           ))}
         </div>
 
@@ -287,7 +295,7 @@ export default function Balcao() {
             <input aria-label="Buscar pedido" className="campo !w-48 !py-1.5 text-sm sm:ml-auto" placeholder="Buscar nome ou nº" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
           {!lista.length
-            ? <p className="mt-10 text-center font-semibold text-roxo/60">{aba === "abertos" ? "Nenhum pedido em andamento. Os novos aparecem aqui sozinhos." : "Nenhum pedido concluído hoje."}</p>
+            ? <div className="mt-3 rounded-2xl border border-dashed border-roxo/15 bg-white/50 px-6 py-12 text-center"><div className="text-3xl" aria-hidden>{aba === "abertos" ? "🍧" : "✓"}</div><p className="mt-2 font-bold text-roxo">{aba === "abertos" ? "Nenhum pedido em andamento" : "Nenhum pedido concluído hoje"}</p><p className="text-sm text-roxo/55">{aba === "abertos" ? "Os novos aparecem aqui sozinhos, com som." : "Os pedidos entregues hoje ficam aqui."}</p></div>
             : <ListaPedidos lista={lista} aberto={aberto} setAberto={setAberto} onAtualizar={atualizar} pode={eu.pode} entregadores={entregadores} />}
         </>}
       </div>
@@ -295,14 +303,20 @@ export default function Balcao() {
   );
 }
 
-function Resumo({ rotulo, valor, destaque }: { rotulo: string; valor: string; destaque?: boolean }) {
-  return <div className={`rounded-2xl p-3 ${destaque ? "animate-pulse bg-amber-400 text-amber-950" : "bg-white text-roxo"}`}><div className="text-xl font-extrabold">{valor}</div><div className="text-xs font-bold opacity-70">{rotulo}</div></div>;
+function Resumo({ rotulo, valor, destaque, alerta, dica }: { rotulo: string; valor: string; destaque?: boolean; alerta?: boolean; dica?: string }) {
+  return (
+    <div className={`relative overflow-hidden rounded-2xl px-4 py-3.5 ${destaque ? "bg-amber-400 text-amber-950 shadow-[0_10px_30px_-12px_rgb(217_119_6/.7)]" : "bg-white text-roxo"}`}>
+      <div className="flex items-center gap-1.5 text-xs font-bold opacity-70">{destaque && <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-900 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-amber-900" /></span>}{rotulo}</div>
+      <div className={`mt-1 text-2xl font-extrabold tabular-nums ${alerta ? "text-amber-700" : ""}`}>{valor}</div>
+      {dica && <div className="mt-0.5 truncate text-[11px] font-semibold opacity-60">{dica}</div>}
+    </div>
+  );
 }
 
 /** Pedidos em lista, um por linha. Toque na linha para ver os detalhes. */
 function ListaPedidos({ lista, aberto, setAberto, onAtualizar, pode, entregadores }: { lista: PedidoBalcao[]; aberto: string | null; setAberto: (id: string | null) => void; onAtualizar: Atualizar; pode: Permissoes; entregadores: string[] }) {
   return (
-    <ul className="mt-3 divide-y divide-roxo/10 overflow-hidden rounded-2xl bg-white shadow-sm">
+    <ul className="mt-3 divide-y divide-roxo/[0.07] overflow-hidden rounded-2xl bg-white shadow-sm">
       <AnimatePresence initial={false}>
         {lista.map((p) => <LinhaPedido key={p.id} p={p} aberto={aberto === p.id} onAlternar={() => setAberto(aberto === p.id ? null : p.id)} onAtualizar={onAtualizar} pode={pode} entregadores={entregadores} />)}
       </AnimatePresence>
@@ -315,10 +329,11 @@ function LinhaPedido({ p, aberto, onAlternar, onAtualizar, pode, entregadores }:
   const minutos = Math.floor((Date.now() - new Date(p.created_at).getTime()) / 60000);
   const resumoItens = p.order_items.slice(0, 2).map((i) => `${i.quantidade}× ${i.nome}`).join(", ") + (p.order_items.length > 2 ? ` +${p.order_items.length - 2}` : "");
   return (
-    <motion.li initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className={p.status === "novo" ? "bg-amber-50" : ""}>
-      <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+    <motion.li layout="position" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }} className={`relative ${p.status === "novo" ? "bg-amber-50/70" : aberto ? "bg-roxo/[0.025]" : "hover:bg-roxo/[0.02]"}`}>
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${FAIXA[p.status]}`} />
+      <div className="flex items-center gap-3 py-3 pl-4 pr-3 sm:pl-5 sm:pr-4">
         <button onClick={onAlternar} aria-expanded={aberto} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="w-12 shrink-0 text-lg font-extrabold text-roxo">#{p.numero}</span>
+          <span className="w-14 shrink-0 text-lg font-extrabold tabular-nums text-roxo">#{p.numero}</span>
           <span className="w-16 shrink-0 text-xs font-semibold text-roxo/60">{hora(p.created_at)}{emAberto(p.status) && <span className={`block ${minutos >= 20 ? "font-extrabold text-red-700" : ""}`}>há {minutos < 60 ? minutos + " min" : Math.floor(minutos / 60) + " h"}</span>}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-bold">{p.cliente_nome || "Cliente no balcão"} <span className="text-xs font-semibold text-roxo/60">· {CANAL[p.canal] ?? p.canal} · {TIPO[p.tipo] ?? p.tipo}</span></span>

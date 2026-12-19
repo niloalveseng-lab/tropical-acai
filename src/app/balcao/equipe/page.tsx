@@ -49,7 +49,7 @@ export default function Equipe() {
 
   return (
     <main className="min-h-dvh bg-creme pb-16">
-      <header className="bg-roxo text-white"><div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
+      <header className="barra-app text-white"><div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
         <Link href="/balcao" className="rounded-full bg-white/15 px-3 py-1.5 text-sm font-bold">← Pedidos</Link>
         <h1 className="text-lg font-extrabold">Equipe</h1>
       </div></header>

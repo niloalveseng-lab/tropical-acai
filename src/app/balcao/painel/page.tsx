@@ -69,10 +69,10 @@ export default function Painel() {
 
   return (
     <main className="min-h-dvh bg-creme pb-24">
-      <header className="sticky top-0 z-30 bg-roxo text-white shadow-lg">
+      <header className="barra-app sticky top-0 z-30 text-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
           <Image src="/img/logo.png" alt="Tropical Açaí" width={92} height={38} />
-          <span className="font-extrabold">Painel</span>
+          <span className="h-5 w-px bg-white/20" aria-hidden /><span className="text-base font-extrabold">Painel</span>
           <div className="ml-auto flex gap-2">
             <Link href="/balcao" className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Pedidos</Link>
             {eu.pode.caixa && <Link href="/balcao/caixa" className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Caixa</Link>}

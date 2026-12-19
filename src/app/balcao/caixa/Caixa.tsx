@@ -216,10 +216,10 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
 
   return (
     <main className="min-h-dvh bg-creme">
-      <header className="sticky top-0 z-30 bg-roxo text-white shadow-lg">
+      <header className="barra-app sticky top-0 z-30 text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 text-sm">
           <Image src="/img/logo.png" alt="Tropical Açaí" width={92} height={38} />
-          <span className="font-extrabold">Caixa</span>
+          <span className="h-5 w-px bg-white/20" aria-hidden /><span className="text-base font-extrabold">Caixa</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${sessao ? "bg-lima text-roxo-escuro" : "bg-amber-300 text-amber-950"}`}>{sessao ? "Aberto" : "Fechado"}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {sessao && <>
@@ -245,11 +245,11 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
       {!sessao ? <AbrirCaixa store={store} eu={eu.id} onAberto={carregarSessao} onErro={(t) => setAviso({ tipo: "erro", texto: t })} /> : (
         <div className="mx-auto grid max-w-7xl gap-4 px-4 py-4 lg:grid-cols-[1fr_380px]">
           <section className="min-w-0">
-            <div role="tablist" className="flex gap-2 overflow-x-auto pb-2">
-              {abas.map((a) => <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className={`shrink-0 rounded-full px-4 py-2.5 text-sm font-extrabold ${aba === a.id ? "bg-roxo text-white" : "bg-white text-roxo"}`}>{a.nome}</button>)}
+            <div role="tablist" className="sem-barra flex gap-1 overflow-x-auto rounded-2xl border border-roxo/[0.08] bg-white p-1 shadow-sm">
+              {abas.map((a) => <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-extrabold ${aba === a.id ? "bg-roxo text-white shadow-[0_6px_14px_-8px_rgb(42_10_68/.7)]" : "text-roxo/70 hover:bg-roxo/5 hover:text-roxo"}`}>{a.nome}</button>)}
             </div>
-            <p className="hidden px-1 text-[11px] font-semibold text-roxo/45 lg:block">Atalhos: F2 quilo · F4 açaí · F8 deixar em aberto · F9 receber</p>
-            <div className="mt-2 rounded-3xl bg-white/60 p-3 sm:p-4">
+            <p className="mt-2 hidden gap-3 px-1 text-[11px] font-semibold text-roxo/50 lg:flex">{[["F2", "quilo"], ["F4", "açaí"], ["F8", "deixar em aberto"], ["F9", "receber"]].map(([k, t]) => <span key={k}><kbd className="rounded-md border border-roxo/15 bg-white px-1.5 py-0.5 font-sans text-[10px] font-bold text-roxo shadow-sm">{k}</kbd> {t}</span>)}</p>
+            <div className="mt-3 rounded-3xl border border-roxo/[0.08] bg-white p-4 shadow-sm sm:p-5">
               {aba === "acai" && <MontarAcai c={c} onAdd={adicionar} />}
               {aba === "kg" && <Quilo foco={focoKg} store={store} c={c} onAdd={adicionar} onErro={(t) => setAviso({ tipo: "erro", texto: t })} />}
               {aba === "promo" && <Promos c={c} onAdd={adicionar} />}
@@ -518,7 +518,7 @@ function Produtos({ produtos, onAdd }: { produtos: ProdutoLoja[]; onAdd: (i: Car
         {produtos.map((p) => {
           const esgotado = p.esgotado_em === hoje;
           const preco = p.kind === "simples" ? brl(p.preco ?? 0) : p.tamanhos?.length ? `a partir de ${brl(Math.min(...p.tamanhos.map((x) => x.preco)))}` : "";
-          return <button key={p.id} disabled={esgotado} onClick={() => abrir(p)} className="min-h-[72px] rounded-2xl bg-white p-3 text-left ring-1 ring-roxo/15 transition active:scale-95 disabled:opacity-40">
+          return <button key={p.id} disabled={esgotado} onClick={() => abrir(p)} className="levanta min-h-[76px] rounded-2xl border border-roxo/10 bg-gradient-to-b from-white to-[#faf8fc] p-3 text-left transition hover:border-roxo/30 active:scale-95 disabled:opacity-40">
             <div className="text-sm font-extrabold leading-tight text-roxo">{p.nome}</div><div className="mt-1 text-xs font-semibold text-roxo/70">{esgotado ? "Esgotado hoje" : preco}</div>
           </button>;
         })}

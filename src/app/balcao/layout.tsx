@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import AvisoPedidos from "./AvisoPedidos";
+import Trilho from "./Trilho";
 // Ícone próprio do app da equipe: marca no fundo claro + sino de pedido (diferente do ícone do site).
 export const metadata: Metadata = {
   title: "Balcão · Tropical Açaí",
@@ -11,4 +13,12 @@ export const metadata: Metadata = {
   manifest: "/balcao.webmanifest",
   appleWebApp: { capable: true, title: "Balcão", statusBarStyle: "default" },
 };
-export default function Layout({ children }: { children: React.ReactNode }) { return <>{children}<AvisoPedidos /></>; }
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="app-balcao">
+      <Suspense><Trilho /></Suspense>
+      <div className="com-trilho">{children}</div>
+      <AvisoPedidos />
+    </div>
+  );
+}
