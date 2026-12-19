@@ -10,7 +10,7 @@ export type PedidoBalcao = {
   order_items: ItemBalcao[];
 };
 
-export const PAGAMENTO: Record<string, string> = { pix: "PIX", cartao: "Cartão", dinheiro: "Dinheiro", pix_online: "PIX online", cartao_online: "Cartão online", debito: "Débito", credito: "Crédito", misto: "Misto", ifood: "iFood" };
+export const PAGAMENTO: Record<string, string> = { pix: "PIX", cartao: "Cartão", dinheiro: "Dinheiro", pix_online: "PIX online", cartao_online: "Cartão online", debito: "Débito", credito: "Crédito", misto: "Misto", ifood: "iFood", nao_anotado: "Não anotado" };
 export const brl = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 
