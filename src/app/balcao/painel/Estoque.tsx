@@ -1,14 +1,17 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
-import { brl, Cartao, type Aviso } from "./comum";
+import { brl, Cartao, type Aviso, type Dados } from "./comum";
+import FluxoCompras from "./FluxoCompras";
+import PrecosVenda from "./PrecosVenda";
 import { abaixo, carregarInsumos, carregarPrecos, CATEGORIAS, dataBr, FREQUENCIAS, num, onde, precoUn, qtd, UNIDADES, type Insumo, type ResumoPreco } from "./estoqueComum";
 
 type PrecoHist = { id: number; data: string; preco_unit: number; fornecedor: string | null; origem: string };
 type Mov = { id: number; tipo: string; quantidade: number; saldo: number; obs: string | null; created_at: string };
 const TIPO_MOV: Record<string, string> = { compra: "Compra", contagem: "Contagem", perda: "Perda", ajuste: "Ajuste" };
 
-export default function Estoque({ avisar, financeiro = true }: { avisar: Aviso; financeiro?: boolean }) {
+export default function Estoque({ avisar, financeiro = true, dados }: { avisar: Aviso; financeiro?: boolean; dados: Dados }) {
+  const [vista, setVista] = useState<"insumos" | "precos" | "fluxo">("insumos");
   const [insumos, setInsumos] = useState<Insumo[] | null>(null);
   const [modo, setModo] = useState<"ver" | "contagem" | "perda">("ver");
   const [valores, setValores] = useState<Record<string, string>>({});
@@ -24,7 +27,16 @@ export default function Estoque({ avisar, financeiro = true }: { avisar: Aviso; 
   }, [avisar]);
   useEffect(() => { carregar(); }, [carregar]);
 
-  if (!insumos) return <p className="py-10 text-center font-semibold text-roxo/60">Carregando…</p>;
+  const seletor = (
+    <div role="tablist" aria-label="Seções do estoque" className="flex gap-1 rounded-2xl bg-white p-1 shadow-sm">
+      {([["insumos", "Insumos"], ["precos", "Preços de venda"], ...(financeiro ? [["fluxo", "Fluxo de compras"]] : [])] as [typeof vista, string][]).map(([k, t]) => (
+        <button key={k} role="tab" aria-selected={vista === k} onClick={() => setVista(k)} className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition ${vista === k ? "bg-roxo text-white" : "text-roxo hover:bg-roxo/5"}`}>{t}</button>
+      ))}
+    </div>
+  );
+  if (vista === "precos") return <>{seletor}<PrecosVenda dados={dados} /></>;
+  if (!insumos) return <>{seletor}<p className="py-10 text-center font-semibold text-roxo/60">Carregando…</p></>;
+  if (vista === "fluxo") return <>{seletor}<FluxoCompras insumos={insumos} avisar={avisar} /></>;
   const visiveis = insumos.filter((i) => inativos || i.ativo);
   const valorTotal = insumos.filter((i) => i.ativo).reduce((s, i) => s + Number(i.estoque) * Number(i.ultimo_custo ?? 0), 0);
   const baixos = insumos.filter((i) => i.ativo && abaixo(i));
@@ -53,6 +65,7 @@ export default function Estoque({ avisar, financeiro = true }: { avisar: Aviso; 
 
   return (
     <>
+      {seletor}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {financeiro && <div className="rounded-2xl bg-white p-4 shadow-sm"><div className="text-xs font-bold uppercase tracking-wider text-roxo/60">Valor em estoque</div><div className="mt-1 text-2xl font-extrabold text-roxo">{brl(valorTotal)}</div><div className="text-xs text-roxo/60">pelo custo da última compra</div></div>}
         <div className="rounded-2xl bg-white p-4 shadow-sm"><div className="text-xs font-bold uppercase tracking-wider text-roxo/60">Abaixo do mínimo</div><div className={`mt-1 text-2xl font-extrabold ${baixos.length ? "text-amber-700" : "text-roxo"}`}>{baixos.length}</div><div className="truncate text-xs text-roxo/60">{baixos.map((b) => b.nome).join(", ") || "tudo certo"}</div></div>

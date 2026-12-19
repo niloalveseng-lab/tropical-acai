@@ -77,7 +77,7 @@ export default function Painel() {
         {atual === "relatorios" && <Relatorios avisar={avisar} />}
         {atual === "lista" && <Lista avisar={avisar} euId={eu.id} financeiro={!!eu.pode.financeiro} />}
         {atual === "compras" && <Compras avisar={avisar} />}
-        {atual === "estoque" && <Estoque avisar={avisar} financeiro={!!eu.pode.financeiro} />}
+        {atual === "estoque" && <Estoque avisar={avisar} financeiro={!!eu.pode.financeiro} dados={dados} />}
         {atual === "fornecedores" && <Fornecedores avisar={avisar} />}
         {atual === "financeiro" && <Financeiro avisar={avisar} />}
       </div>

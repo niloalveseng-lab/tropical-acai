@@ -1,4 +1,6 @@
 "use client";
+import EditarVenda, { EVENTO_EDITADO } from "./EditarVenda";
+import HojeResumo from "./HojeResumo";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +23,7 @@ const COR: Record<Status, string> = {
   pronto: "bg-lima text-roxo-escuro", saiu: "bg-violet-200 text-violet-900", entregue: "bg-emerald-100 text-emerald-800", cancelado: "bg-red-100 text-red-800",
 };
 
-type Permissoes = Partial<Record<"caixa" | "cancelar" | "esgotado" | "historico" | "relatorios" | "cardapio" | "loja" | "equipe", boolean>>;
+type Permissoes = Partial<Record<"caixa" | "cancelar" | "financeiro" | "esgotado" | "historico" | "relatorios" | "cardapio" | "loja" | "equipe", boolean>>;
 type Atualizar = (p: PedidoBalcao, c: Partial<Pick<PedidoBalcao, "status" | "pago" | "motivo_cancelamento" | "entregador">>) => void;
 
 /** Data de hoje e de ontem em Sousa-PB (AAAA-MM-DD). */
@@ -187,6 +189,10 @@ export default function Balcao() {
     return () => clearInterval(t);
   }, [novos, cfgSom?.ligado, cfgSom?.repetir]);
 
+  useEffect(() => {
+    const f = (e: Event) => { const n = (e as CustomEvent).detail as Partial<PedidoBalcao> & { id: string }; if (n?.id) setPedidos((l) => l.map((x) => (x.id === n.id ? { ...x, ...n } : x))); };
+    addEventListener(EVENTO_EDITADO, f); return () => removeEventListener(EVENTO_EDITADO, f);
+  }, []);
   const atualizar: Atualizar = async (p, campos) => {
     setPedidos((l) => l.map((x) => (x.id === p.id ? { ...x, ...campos } : x)));
     const { error } = await sb().from("orders").update({ ...campos, operador: eu!.id, updated_at: new Date().toISOString() }).eq("id", p.id);
@@ -252,6 +258,7 @@ export default function Balcao() {
           <Resumo rotulo="Vendido hoje" valor={brl(faturado)} />
           <Resumo rotulo="A receber" valor={brl(aReceber)} />
         </div>
+        {(eu.pode.relatorios || eu.pode.financeiro) && <HojeResumo hoje={hoje} />}
 
         <div role="tablist" className="mt-4 flex flex-wrap gap-2">
           {([["abertos", "Em andamento"], ["concluidos", "Concluídos hoje"], ...(eu.pode.historico ? [["historico", "Dias anteriores"]] : [])] as [typeof aba, string][]).map(([k, v]) => (
@@ -319,6 +326,7 @@ function LinhaPedido({ p, aberto, onAlternar, onAtualizar, pode, entregadores }:
 
 function Detalhes({ p, onAtualizar, pode, entregadores }: { p: PedidoBalcao; onAtualizar: Atualizar; pode: Permissoes; entregadores: string[] }) {
   const [cancelando, setCancelando] = useState(false);
+  const [editando, setEditando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [entregador, setEntregador] = useState(p.entregador ?? "");
   const wa = linkWhatsApp(p), mapa = p.tipo === "entrega" ? linkMapa(p) : null;
@@ -361,7 +369,7 @@ function Detalhes({ p, onAtualizar, pode, entregadores }: { p: PedidoBalcao; onA
           </div>
         )}
         {p.status === "cancelado" && p.motivo_cancelamento && <p className="text-red-800">Motivo do cancelamento: {p.motivo_cancelamento}</p>}
-        {cancelando ? (
+        {editando ? <EditarVenda p={p} onFechar={() => setEditando(false)} /> : cancelando ? (
           <form onSubmit={(e) => { e.preventDefault(); if (motivo.trim()) { onAtualizar(p, { status: "cancelado", motivo_cancelamento: motivo.trim() }); setCancelando(false); } }} className="space-y-2">
             <input autoFocus className="campo" placeholder="Motivo do cancelamento" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
             <div className="flex gap-2"><button className="botao flex-1 !bg-red-700">Confirmar cancelamento</button><button type="button" onClick={() => setCancelando(false)} className="rounded-full bg-gray-100 px-4 font-bold">Voltar</button></div>
@@ -370,6 +378,7 @@ function Detalhes({ p, onAtualizar, pode, entregadores }: { p: PedidoBalcao; onA
           <div className="flex flex-wrap gap-2">
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="flex-1 rounded-full bg-whats px-3 py-2 text-center font-extrabold text-white">WhatsApp</a>}
             <button onClick={() => imprimir(p)} className="flex-1 rounded-full bg-roxo/10 px-3 py-2 font-extrabold text-roxo">Imprimir</button>
+            {(pode.cancelar || pode.financeiro) && p.status !== "cancelado" && <button onClick={() => setEditando(true)} className="rounded-full bg-roxo/10 px-3 py-2 font-extrabold text-roxo">✎ Editar</button>}
             {pode.cancelar && p.status !== "cancelado" && <button onClick={() => setCancelando(true)} className="rounded-full bg-red-50 px-3 py-2 font-extrabold text-red-700">Cancelar</button>}
           </div>
         )}
@@ -392,6 +401,10 @@ function Historico({ pode, onAtualizar, entregadores }: { pode: Permissoes; onAt
     setLista((data ?? []) as unknown as PedidoBalcao[]);
   }, []);
   useEffect(() => { carregar(dia); }, [dia, carregar]);
+  useEffect(() => {
+    const f = (e: Event) => { const n = (e as CustomEvent).detail as Partial<PedidoBalcao> & { id: string }; if (n?.id) setLista((l) => l?.map((x) => (x.id === n.id ? { ...x, ...n } : x)) ?? l); };
+    addEventListener(EVENTO_EDITADO, f); return () => removeEventListener(EVENTO_EDITADO, f);
+  }, []);
   const atualizarAqui: Atualizar = (p, c) => { setLista((l) => l?.map((x) => (x.id === p.id ? { ...x, ...c } : x)) ?? l); onAtualizar(p, c); };
 
   const validos = (lista ?? []).filter((p) => p.status !== "cancelado");

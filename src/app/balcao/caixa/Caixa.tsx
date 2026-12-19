@@ -14,6 +14,16 @@ import { checarPedidoMinimo, cotarEntrega } from "@/lib/delivery";
 import { LocalEntrega, type DadosEntrega } from "./Entrega";
 
 type Linha = { chave: number; item: CartItem; preco: PricedItem };
+/** Venda deixada em aberto: guarda só os itens (o preço é refeito ao reabrir). */
+type VendaAberta = {
+  id: string; criadaEm: number; itens: CartItem[]; cliente: string; paraPreparo: boolean;
+  canal: "balcao" | "whatsapp"; tipo: "balcao" | "retirada" | "entrega"; telefone: string; entrega: DadosEntrega | null; obs: string; total: number;
+};
+const CHAVE_ABERTAS = "tropical:vendas-abertas";
+const CHAVE_ATUAL = "tropical:venda-atual";
+function lerLocal<T>(k: string): T | null { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } }
+function gravarLocal(k: string, v: unknown) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* armazenamento indisponível */ } }
+const haQuanto = (t: number) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? "agora" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
 const cents = (v: number) => Math.round(v * 100) / 100;
 const chip = (on: boolean) => `rounded-xl px-3 py-2.5 text-sm font-bold transition active:scale-95 ${on ? "bg-roxo text-white" : "bg-white text-roxo ring-1 ring-roxo/15"}`;
@@ -37,6 +47,11 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
   const [modal, setModal] = useState<null | "pagar" | "sangria" | "suprimento" | "fechar" | "entrega">(null);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "erro"; texto: string; pedidoId?: string } | null>(null);
   const seq = useRef(1);
+  const [abertas, setAbertas] = useState<VendaAberta[]>([]);
+  const [focoKg, setFocoKg] = useState(0);
+  const [restaurado, setRestaurado] = useState(false);
+  const [, setRelogio] = useState(0);
+  useEffect(() => { const t = setInterval(() => setRelogio((x) => x + 1), 30_000); return () => clearInterval(t); }, []);
 
   useEffect(() => {
     if (c.demo) return setEu({ id: "demo", funcao: "dono" });
@@ -77,6 +92,72 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
     }
   }
 
+  /** Refaz o preço dos itens guardados; descarta (e avisa) os que não existem mais. */
+  function reprecificar(itens: CartItem[]): Linha[] {
+    const ok: Linha[] = []; let perdidos = 0;
+    for (const item of itens) {
+      try { ok.push({ chave: seq.current++, item, preco: priceItem(c, item, agoraSousa()) }); } catch { perdidos++; }
+    }
+    if (perdidos) setAviso({ tipo: "erro", texto: `${perdidos} item(ns) saíram da venda porque mudaram no cardápio.` });
+    return ok;
+  }
+  function fotoAtual(id?: string): VendaAberta {
+    return { id: id ?? crypto.randomUUID(), criadaEm: Date.now(), itens: carrinho.map((l) => l.item), cliente, paraPreparo, canal, tipo, telefone, entrega, obs, total };
+  }
+  function carregar(v: VendaAberta) {
+    setCarrinho(reprecificar(v.itens)); setCliente(v.cliente); setParaPreparo(v.paraPreparo); setCanal(v.canal); setTipo(v.tipo); setTelefone(v.telefone); setEntrega(v.entrega); setObs(v.obs);
+  }
+  const temVenda = carrinho.length > 0 || !!cliente.trim() || !!entrega;
+  /** Deixa a venda atual em aberto e libera o caixa para o próximo cliente. */
+  function deixarEmAberto() {
+    if (!temVenda) return;
+    const v = fotoAtual();
+    setAbertas((l) => [...l, v]);
+    novoPedido();
+    setAviso({ tipo: "ok", texto: `Venda de ${v.cliente.trim() || "cliente sem nome"} ficou em aberto · ${brl(v.total)}` });
+  }
+  /** Abre uma venda em aberto. Se houver uma venda em andamento, ela vai para a fila no lugar. */
+  function abrirVenda(id: string) {
+    const alvo = abertas.find((v) => v.id === id); if (!alvo) return;
+    const atual = temVenda ? fotoAtual() : null;
+    setAbertas((l) => { const i = l.findIndex((v) => v.id === id); const n = l.filter((v) => v.id !== id); if (atual) n.splice(i, 0, { ...atual, criadaEm: Date.now() }); return n; });
+    carregar(alvo);
+    setAviso(null);
+  }
+  function moverVenda(id: string, passo: -1 | 1) {
+    setAbertas((l) => {
+      const i = l.findIndex((v) => v.id === id); if (i < 0) return l;
+      const n = [...l]; const [v] = n.splice(i, 1);
+      n.splice(Math.max(0, Math.min(n.length, i + passo)), 0, v);
+      return n;
+    });
+  }
+
+  // Restaura vendas em aberto e a venda em andamento depois de recarregar a página.
+  useEffect(() => {
+    if (restaurado) return;
+    const salvas = lerLocal<VendaAberta[]>(CHAVE_ABERTAS);
+    if (salvas?.length) setAbertas(salvas);
+    const atual = lerLocal<VendaAberta>(CHAVE_ATUAL);
+    if (atual) carregar(atual);
+    setRestaurado(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (restaurado) gravarLocal(CHAVE_ABERTAS, abertas.length ? abertas : null); }, [abertas, restaurado]);
+  useEffect(() => { if (restaurado) gravarLocal(CHAVE_ATUAL, temVenda ? fotoAtual("atual") : null); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carrinho, cliente, paraPreparo, canal, tipo, telefone, entrega, obs, restaurado]);
+
+  // Atalhos de teclado: F2 quilo · F4 açaí · F8 deixar em aberto · F9 receber · Esc limpa o aviso.
+  const atalhos = useRef<(e: KeyboardEvent) => void>(() => {});
+  atalhos.current = (e) => {
+    if (modal) return;
+    if (e.key === "F2") { e.preventDefault(); setAba("kg"); setFocoKg((x) => x + 1); }
+    else if (e.key === "F4") { e.preventDefault(); setAba("acai"); }
+    else if (e.key === "F8") { e.preventDefault(); deixarEmAberto(); }
+    else if (e.key === "F9") { e.preventDefault(); if (!pendencia && !(tipo === "entrega" && !cot?.entrega)) setModal("pagar"); }
+  };
+  useEffect(() => { const f = (e: KeyboardEvent) => atalhos.current(e); addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
+
   async function imprimirPedido(id: string) {
     const { data } = await sb().from("orders").select(CAMPOS).eq("id", id).single();
     if (data) imprimir(data as unknown as PedidoBalcao);
@@ -97,7 +178,7 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
             {sessao && <>
               <button onClick={() => setModal("suprimento")} className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Reforço</button>
               <button onClick={() => setModal("sangria")} className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Sangria</button>
-              <button onClick={() => setModal("fechar")} className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Fechar caixa</button>
+              <button onClick={() => abertas.length ? setAviso({ tipo: "erro", texto: `Há ${abertas.length} venda(s) em aberto (${brl(abertas.reduce((s, v) => s + v.total, 0))}). Receba ou limpe antes de fechar o caixa.` }) : setModal("fechar")} className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Fechar caixa</button>
             </>}
             <Link href="/balcao/painel" className="rounded-full bg-white/15 px-3 py-1.5 font-bold">Painel</Link>
             <Link href="/balcao" className="rounded-full bg-lima px-3 py-1.5 font-extrabold text-roxo-escuro">Pedidos</Link>
@@ -120,16 +201,41 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
             <div role="tablist" className="flex gap-2 overflow-x-auto pb-2">
               {abas.map((a) => <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className={`shrink-0 rounded-full px-4 py-2.5 text-sm font-extrabold ${aba === a.id ? "bg-roxo text-white" : "bg-white text-roxo"}`}>{a.nome}</button>)}
             </div>
+            <p className="hidden px-1 text-[11px] font-semibold text-roxo/45 lg:block">Atalhos: F2 quilo · F4 açaí · F8 deixar em aberto · F9 receber</p>
             <div className="mt-2 rounded-3xl bg-white/60 p-3 sm:p-4">
               {aba === "acai" && <MontarAcai c={c} onAdd={adicionar} />}
-              {aba === "kg" && <Quilo store={store} c={c} onAdd={adicionar} onErro={(t) => setAviso({ tipo: "erro", texto: t })} />}
+              {aba === "kg" && <Quilo foco={focoKg} store={store} c={c} onAdd={adicionar} onErro={(t) => setAviso({ tipo: "erro", texto: t })} />}
               {aba === "promo" && <Promos c={c} onAdd={adicionar} />}
               {!["acai", "kg", "promo"].includes(aba) && <Produtos key={aba} produtos={c.products.filter((p) => p.category_id === aba && p.ativo)} onAdd={adicionar} />}
             </div>
           </section>
 
           <aside className="flex flex-col rounded-3xl bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]">
-            <h2 className="text-lg font-extrabold text-roxo">Venda</h2>
+            {abertas.length > 0 && (
+              <div className="-mx-1 mb-3 rounded-2xl bg-amber-50 p-2 ring-1 ring-amber-200">
+                <div className="flex items-center justify-between px-1 pb-1.5 text-xs font-extrabold text-amber-900"><span>Em aberto · {abertas.length}</span><span>{brl(abertas.reduce((s, v) => s + v.total, 0))}</span></div>
+                <ul className="max-h-48 space-y-1 overflow-y-auto">
+                  {abertas.map((v, i) => (
+                    <li key={v.id} className="flex items-center gap-1 rounded-xl bg-white px-1 py-1 shadow-sm">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-amber-200 text-[11px] font-extrabold text-amber-950">{i + 1}</span>
+                      <button onClick={() => abrirVenda(v.id)} className="min-w-0 flex-1 px-1 text-left" title="Abrir esta venda">
+                        <span className="block truncate text-sm font-extrabold text-roxo">{v.cliente.trim() || `Venda ${i + 1}`}</span>
+                        <span className="block text-[11px] font-semibold text-roxo/60">{v.itens.length} {v.itens.length === 1 ? "item" : "itens"} · há {haQuanto(v.criadaEm)}{v.tipo !== "balcao" ? ` · ${v.tipo}` : ""}</span>
+                      </button>
+                      <span className="shrink-0 text-sm font-extrabold">{brl(v.total)}</span>
+                      <div className="flex shrink-0">
+                        <button onClick={() => moverVenda(v.id, -1)} disabled={i === 0} aria-label="Subir na fila" className="h-8 w-7 rounded-lg font-bold text-roxo disabled:opacity-25">▲</button>
+                        <button onClick={() => moverVenda(v.id, 1)} disabled={i === abertas.length - 1} aria-label="Descer na fila" className="h-8 w-7 rounded-lg font-bold text-roxo disabled:opacity-25">▼</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-roxo">Venda{cliente.trim() ? ` · ${cliente.trim()}` : ""}</h2>
+              {temVenda && <button onClick={deixarEmAberto} className="rounded-full bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-900" title="Guarda esta venda para continuar ou receber depois">⏸ Deixar em aberto</button>}
+            </div>
             {!carrinho.length ? <p className="py-8 text-center text-sm font-semibold text-roxo/50">Toque nos produtos para adicionar.</p> : (
               <ul className="mt-2 flex-1 space-y-2 overflow-y-auto text-sm">
                 {carrinho.map((l) => (
@@ -163,7 +269,7 @@ export default function Caixa({ cardapio: c }: { cardapio: Cardapio }) {
               {pendencia && carrinho.length > 0 && <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-bold text-amber-900">{pendencia}</p>}
               <div className="flex gap-2">
                 <button disabled={!!pendencia || (tipo === "entrega" && !cot?.entrega)} onClick={() => setModal("pagar")} className="botao-lima flex-1">{tipo === "balcao" ? "Receber" : "Finalizar pedido"}</button>
-                {(carrinho.length > 0 || cliente || entrega) && <button onClick={novoPedido} className="rounded-full bg-red-50 px-4 font-bold text-red-700">Limpar</button>}
+                {temVenda && <button onClick={() => { novoPedido(); }} className="rounded-full bg-red-50 px-4 font-bold text-red-700">Limpar</button>}
               </div>
             </div>
           </aside>
@@ -268,13 +374,15 @@ function MontarAcai({ c, onAdd }: { c: Cardapio; onAdd: (i: CartItem) => boolean
 }
 
 /* ---------------- Açaí no quilo ---------------- */
-function Quilo({ store, c, onAdd, onErro }: { store: CaixaStore; c: Cardapio; onAdd: (i: CartItem) => boolean; onErro: (t: string) => void }) {
+function Quilo({ foco, store, c, onAdd, onErro }: { foco: number; store: CaixaStore; c: Cardapio; onAdd: (i: CartItem) => boolean; onErro: (t: string) => void }) {
   const [peso, setPeso] = useState("");
   const [tara, setTara] = useState("0");
   const [taras, setTaras] = useState<Tara[]>([]);
   const [estado, setEstado] = useState("");
   const balanca = useRef<ToledoScale | null>(null);
+  const campoPeso = useRef<HTMLInputElement>(null);
   const suportada = useMemo(() => ToledoScale.suportado(), []);
+  useEffect(() => { campoPeso.current?.focus(); campoPeso.current?.select(); }, [foco]);
 
   useEffect(() => {
     store.taras().then(setTaras);
@@ -293,19 +401,25 @@ function Quilo({ store, c, onAdd, onErro }: { store: CaixaStore; c: Cardapio; on
 
   const bruto = Math.round(Number(peso) || 0), t = Math.round(Number(tara) || 0), liquido = Math.max(0, bruto - t);
   const valor = cents((liquido / 1000) * c.settings.preco_kg);
+  function adicionarPeso() {
+    if (liquido <= 0) return campoPeso.current?.focus();
+    if (onAdd({ tipo: "kg", pesoBrutoG: bruto, taraG: t, qtd: 1 })) { setPeso(""); setEstado("Adicionado ✓ — digite o próximo peso"); }
+    campoPeso.current?.focus();
+  }
   return (
-    <div className="space-y-4">
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); adicionarPeso(); }}>
       <p className="text-sm font-bold text-roxo/70">{brl(c.settings.preco_kg)} por quilo</p>
-      {suportada ? <button onClick={ler} className="botao w-full sm:w-auto">⚖️ Ler peso da balança</button> : <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Este navegador não fala com a balança. Use o Chrome ou Edge no computador do balcão, ou digite o peso.</p>}
+      {suportada ? <button type="button" onClick={ler} className="botao w-full sm:w-auto">⚖️ Ler peso da balança</button> : <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Este navegador não fala com a balança. Use o Chrome ou Edge no computador do balcão, ou digite o peso.</p>}
       {estado && <p className="text-sm font-semibold">{estado}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <label><span className="rotulo">Peso na balança (g)</span><input className="campo text-2xl font-extrabold" inputMode="numeric" value={peso} onChange={(e) => setPeso(e.target.value.replace(/\D/g, ""))} placeholder="0" /></label>
+        <label><span className="rotulo">Peso na balança (g)</span><input ref={campoPeso} autoFocus enterKeyHint="done" className="campo text-2xl font-extrabold" inputMode="numeric" value={peso} onChange={(e) => setPeso(e.target.value.replace(/\D/g, ""))} placeholder="0" aria-describedby="dica-enter" /></label>
         <label><span className="rotulo">Embalagem vazia (g)</span><input className="campo text-2xl font-extrabold" inputMode="numeric" value={tara} onChange={(e) => setTara(e.target.value.replace(/\D/g, ""))} /></label>
       </div>
-      {taras.length > 0 && <div className="flex flex-wrap gap-2">{taras.map((x) => <button key={x.nome} onClick={() => setTara(String(x.g))} className={chip(t === x.g)}>{x.nome} · {x.g} g</button>)}<button onClick={() => setTara("0")} className={chip(t === 0)}>Sem embalagem</button></div>}
+      {taras.length > 0 && <div className="flex flex-wrap gap-2">{taras.map((x) => <button type="button" key={x.nome} onClick={() => { setTara(String(x.g)); campoPeso.current?.focus(); }} className={chip(t === x.g)}>{x.nome} · {x.g} g</button>)}<button type="button" onClick={() => { setTara("0"); campoPeso.current?.focus(); }} className={chip(t === 0)}>Sem embalagem</button></div>}
       <div className="rounded-2xl bg-white p-4 text-center"><div className="text-sm font-bold text-roxo/60">Líquido {liquido} g</div><div className="text-4xl font-extrabold text-roxo">{brl(valor)}</div></div>
-      <button className="botao w-full" disabled={liquido <= 0} onClick={() => { if (onAdd({ tipo: "kg", pesoBrutoG: bruto, taraG: t, qtd: 1 })) { setPeso(""); setEstado(""); } }}>Adicionar</button>
-    </div>
+      <button type="submit" className="botao w-full" disabled={liquido <= 0}>Adicionar <kbd className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-xs">Enter</kbd></button>
+      <p id="dica-enter" className="text-center text-xs font-semibold text-roxo/50">Digite o peso e aperte Enter para lançar. A embalagem escolhida continua marcada.</p>
+    </form>
   );
 }
 
