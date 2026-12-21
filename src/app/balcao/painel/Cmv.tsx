@@ -1,11 +1,11 @@
 "use client";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { CAT_ACAI, CAT_CMV, calcularCmv, estoqueEm, valorEstoque, valorPerdas, type InsumoCusto, type Mov, type ResultadoCmv } from "@/lib/financeiro/cmv";
+import { CAT_ACAI, CAT_CMV, calcularCmv, estoqueEm, itensEstoqueFinal, valorEstoque, valorPerdas, type InsumoCusto, type ItemEstoqueFinal, type Mov, type ResultadoCmv } from "@/lib/financeiro/cmv";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { brl, type Aviso } from "./comum";
 
-type Mes = { mes: string; r: ResultadoCmv; receita: number; perdas: { total: number; itens: { nome: string; valor: number }[] }; contagemFinal: string | null };
+type Mes = { mes: string; r: ResultadoCmv; receita: number; perdas: { total: number; itens: { nome: string; valor: number }[] }; contagemFinal: string | null; itens: ItemEstoqueFinal[] };
 
 const somaMes = (mes: string, n: number) => { const [a, m] = mes.split("-").map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); };
 /** Meia-noite de Sousa (UTC−3) do primeiro dia do mês, em ISO. */
@@ -28,6 +28,7 @@ async function todas<T>(q: (de: number, ate: number) => PromiseLike<{ data: T[] 
 export default function Cmv({ mes, hoje, avisar }: { mes: string; hoje: string; avisar: Aviso }) {
   const [meses, setMeses] = useState<Mes[] | null>(null);
   const [precoKg, setPrecoKg] = useState(0);
+  const [mostrarTodos, setMostrarTodos] = useState(false);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export default function Cmv({ mes, hoje, avisar }: { mes: string; hoje: string; 
         const kgItens = ehMes ? vendas.filter((v) => v.peso_liquido_g != null) : [];
         const ultCont = todosMovs.filter((x) => x.tipo === "contagem" && x.created_at < fimMes(m)).map((x) => x.created_at).sort().pop() ?? null;
         return {
-          mes: m, receita, contagemFinal: ultCont,
+          mes: m, receita, contagemFinal: ultCont, itens: ehMes ? itensEstoqueFinal(todosMovs, ins, fimMes(m)) : [],
           perdas: valorPerdas(todosMovs, ins, inicioIso(m), fimMes(m)),
           r: calcularCmv({
             estoqueInicial: valorEstoque(ei, ins, CAT_CMV), compras: comprasMes, estoqueFinal: valorEstoque(ef, ins, CAT_CMV), receita,
@@ -81,13 +82,23 @@ export default function Cmv({ mes, hoje, avisar }: { mes: string; hoje: string; 
 
   const atual = meses[meses.length - 1]; const r = atual.r;
   const mesAtual = atual.mes === hoje.slice(0, 7);
-  const semContagem = !atual.contagemFinal || atual.contagemFinal < `${atual.mes}-20`;
+  const desatualizados = atual.itens.filter((x) => x.desatualizado);
+  const valorDesat = desatualizados.reduce((s, x) => s + x.valor, 0);
+  const pesoDesat = r.estoqueFinal > 0 ? valorDesat / r.estoqueFinal : 0;
+  const semContagem = !desatualizados.length && (!atual.contagemFinal || atual.contagemFinal < `${atual.mes}-20`);
   const alertaKg = r.custoKg != null && precoKg > 0 && r.custoKg / precoKg > 0.45;
   const maxPct = Math.max(50, ...meses.map((m) => m.r.pctCmv ?? 0));
   const cor = (p: number | null) => (p == null ? "bg-gray-200" : p <= 35 ? "bg-emerald-500" : p <= 45 ? "bg-amber-400" : "bg-red-500");
 
   return (
     <div className="space-y-3">
+      {desatualizados.length > 0 && (
+        <div role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900 ring-1 ring-red-200">
+          <p className="font-bold">⚠️ O CMV deste mês provavelmente está baixo demais.</p>
+          <p className="mt-1">{brl(valorDesat)} do estoque final ({Math.round(pesoDesat * 100)}%) vem de {desatualizados.length} item(ns) que receberam compra e não foram contados depois: {desatualizados.slice(0, 3).map((x) => `${x.nome} (${x.qtd.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ${x.unidade}${x.diasSemContagem != null ? `, ${x.diasSemContagem} dias sem contar` : ", nunca contado"})`).join("; ")}{desatualizados.length > 3 ? "…" : ""}.</p>
+          <p className="mt-1 font-semibold">As vendas não baixam o estoque sozinhas — sem contagem, o sistema acha que tudo que foi comprado ainda está guardado. Conte esses itens em Estoque → Fazer contagem e o CMV corrige na hora.</p>
+        </div>
+      )}
       {semContagem && (
         <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
           {atual.contagemFinal ? "A última contagem de estoque foi antes do fim do mês." : "Ainda não há contagem de estoque neste mês."} O estoque final usa o saldo do sistema; para o CMV ficar exato, faça a contagem em Estoque → Contar estoque{mesAtual ? " no fechamento do dia 30" : ""}.
@@ -131,6 +142,34 @@ export default function Cmv({ mes, hoje, avisar }: { mes: string; hoje: string; 
           ) : <p className="mt-3 text-sm text-roxo/60">Nenhuma venda no quilo registrada neste mês.</p>}
         </section>
       </div>
+
+      {atual.itens.length > 0 && (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-extrabold text-roxo">O que forma o estoque {mesAtual ? "de agora" : "do fim do mês"}</h3>
+            <span className="text-xs font-semibold text-roxo/60">{brl(r.estoqueFinal)} em {atual.itens.length} itens</span>
+          </div>
+          <table className="mt-3 w-full text-sm">
+            <thead><tr className="text-left text-[11px] text-roxo/55"><th className="pb-1 font-bold">Item</th><th className="pb-1 text-right font-bold">No sistema</th><th className="pb-1 text-right font-bold">Valor</th><th className="pb-1 pl-3 font-bold">Última contagem</th></tr></thead>
+            <tbody className="divide-y divide-roxo/5">
+              {(mostrarTodos ? atual.itens : atual.itens.slice(0, 8)).map((x) => (
+                <tr key={x.id} className={x.desatualizado ? "bg-red-50/60" : ""}>
+                  <td className="py-1.5 pr-2 font-semibold">{x.nome}</td>
+                  <td className="py-1.5 text-right tabular-nums">{x.qtd.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {x.unidade}</td>
+                  <td className="py-1.5 text-right font-bold tabular-nums">{brl(x.valor)}</td>
+                  <td className="py-1.5 pl-3 text-xs">
+                    {x.desatualizado
+                      ? <span className="font-bold text-red-700">{x.diasSemContagem != null ? `há ${x.diasSemContagem} dias` : "nunca"} · comprou {x.comprouDepois.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {x.unidade} depois</span>
+                      : <span className="text-roxo/60">{x.ultimaContagem ? (x.diasSemContagem === 0 ? "hoje" : `há ${x.diasSemContagem} dias`) : "sem compra nova"}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {atual.itens.length > 8 && <button onClick={() => setMostrarTodos(!mostrarTodos)} className="mt-2 text-xs font-bold text-roxo underline">{mostrarTodos ? "Mostrar só os principais" : `Ver todos os ${atual.itens.length} itens`}</button>}
+          <p className="mt-2 text-xs text-roxo/60">Vermelho = recebeu compra e não foi contado nos últimos 7 dias: o saldo provavelmente está maior que o real.</p>
+        </section>
+      )}
 
       <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <section className="rounded-3xl bg-white p-5 shadow-sm">

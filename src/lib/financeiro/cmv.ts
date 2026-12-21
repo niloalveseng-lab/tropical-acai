@@ -70,3 +70,33 @@ export function calcularCmv(p: {
     margemKg: custoKg != null && precoMedioKg ? Math.round(((precoMedioKg - custoKg) / precoMedioKg) * 1000) / 10 : null,
   };
 }
+
+export type ItemEstoqueFinal = {
+  id: string; nome: string; unidade: string; qtd: number; valor: number;
+  ultimaContagem: string | null; diasSemContagem: number | null; comprouDepois: number; desatualizado: boolean;
+};
+
+/**
+ * O que forma o estoque final, item a item, e se cada saldo é confiável.
+ * Como as vendas não baixam o estoque, um item que recebeu compras e não foi contado depois
+ * aparece "cheio" e deixa o CMV baixo demais.
+ */
+export function itensEstoqueFinal(movs: Mov[], insumos: InsumoCusto[], limite: string, categorias = CAT_CMV, diasLimite = 7): ItemEstoqueFinal[] {
+  const qtd = estoqueEm(movs, insumos, limite);
+  const t = Date.parse(limite);
+  const out: ItemEstoqueFinal[] = [];
+  for (const i of insumos) {
+    if (!categorias.includes(i.categoria)) continue;
+    const q = qtd.get(i.id) ?? 0, valor = Math.round(q * (Number(i.ultimo_custo) || 0) * 100) / 100;
+    if (valor <= 0) continue;
+    const meus = movs.filter((m) => m.insumo_id === i.id && m.created_at < limite);
+    const cont = meus.filter((m) => m.tipo === "contagem").map((m) => m.created_at).sort().pop() ?? null;
+    const comprouDepois = meus.filter((m) => m.tipo === "compra" && (!cont || m.created_at > cont)).reduce((s, m) => s + Number(m.quantidade), 0);
+    const dias = cont ? Math.floor((t - Date.parse(cont)) / 86_400_000) : null;
+    out.push({
+      id: i.id, nome: i.nome, unidade: i.unidade, qtd: q, valor, ultimaContagem: cont, diasSemContagem: dias, comprouDepois,
+      desatualizado: comprouDepois > 0 && (dias == null || dias > diasLimite),
+    });
+  }
+  return out.sort((a, b) => b.valor - a.valor);
+}
