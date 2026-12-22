@@ -362,9 +362,9 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
               <Image src="/img/loja.jpg" alt="Salão do Tropical Açaí em Sousa, com balcão, mesas e o letreiro iluminado" fill sizes="(max-width:768px) 100vw, 460px" className="object-cover" />
             </div>
             <div className="flex flex-col p-5 sm:p-8">
-              <h2 id="nossa" className="text-[1.75rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-4xl">O nosso cantinho em Sousa</h2>
-              <p className="mt-3 max-w-[44ch] text-roxo-escuro/70">Fica no Alto do Cruzeiro, bem em frente à Igreja São João Batista. Tem ar-condicionado e mesa pra sentar com a família ou com os amigos.</p>
-              <p className="mt-2 max-w-[44ch] text-roxo-escuro/70">Se não der pra vir, pede por aqui: é o mesmo açaí do balcão, do jeitinho que você montar.</p>
+              <h2 id="nossa" className="text-[1.75rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-4xl">Nossa loja em Sousa</h2>
+              <p className="mt-3 max-w-[44ch] text-roxo-escuro/70">Estamos no Alto do Cruzeiro, em frente à Igreja São João Batista. O salão é climatizado e tem mesas para você aproveitar com a família e os amigos.</p>
+              <p className="mt-2 max-w-[44ch] text-roxo-escuro/70">Pelo site, você recebe o mesmo açaí servido no balcão, montado do seu jeito.</p>
               <div className="mt-5 grid grid-cols-4 gap-2">
                 {["/img/g_morango.jpg", "/img/g_tres.jpg", "/img/g_colheres.jpg", "/img/g_banana.jpg"].map((f) => (
                   <div key={f} className="relative aspect-square overflow-hidden rounded-2xl"><Image src={f} alt="" fill sizes="(max-width:640px) 22vw, 140px" className="object-cover" /></div>))}
