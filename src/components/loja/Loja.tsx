@@ -23,7 +23,11 @@ const FOTOS: [RegExp, string][] = [
   [/^Copo Promocional/i, "/img/promo.jpg"], [/^Açaí Copo/i, "/img/acai_copo.jpg"], [/^Açaí Pote/i, "/img/acai_pote.jpg"],
   [/^Batida/i, "/img/batida.jpg"], [/^Milkshake/i, "/img/milkshake.jpg"], [/^Sorvete/i, "/img/cascao.jpg"],
   [/^Picolé Açaí/i, "/img/pic_acai.jpg"], [/^Picolé Coco/i, "/img/pic_coco.jpg"], [/^Picolé Brownie/i, "/img/pic_brownie.jpg"],
+  [/^Picolé Abacaxi/i, "/img/pic_abacaxi.jpg"], [/^Picolé Morango/i, "/img/pic_morango.jpg"], [/^Picolé Ninho/i, "/img/pic_ninho.jpg"],
+  [/^Picolé Oreo/i, "/img/pic_oreo.jpg"], [/^Picolé Pa[çc]oca/i, "/img/pic_pacoca.jpg"], [/^Picolé Brigadeiro/i, "/img/pic_brigadeiro.jpg"],
 ];
+/** Foto do produto; sem foto cadastrada, usa uma foto real da loja pelo nome. */
+const fotoDe = (p: { nome: string; imagem: string | null }) => p.imagem ?? FOTOS.find(([re]) => re.test(p.nome))?.[1] ?? null;
 
 function Foto({ src, sizes, className = "" }: { src: string | null; sizes: string; className?: string }) {
   return src ? <Image src={src} alt="" fill sizes={sizes} className={`object-cover ${className}`} />
@@ -53,7 +57,7 @@ function CartaoLargo({ p, esgotado, preco, onClick }: { p: ProdutoLoja; esgotado
   return (
     <button type="button" disabled={esgotado} onClick={onClick}
       className="levanta pressionavel sombra-suave mt-4 grid w-full grid-cols-[42%_1fr] overflow-hidden rounded-[24px] bg-white text-left disabled:opacity-55 sm:grid-cols-[320px_1fr]">
-      <div className="relative min-h-[150px] bg-gradient-to-br from-roxo/10 to-lima/20 sm:min-h-[200px]"><Foto src={p.imagem} sizes="(max-width:640px) 42vw, 320px" /></div>
+      <div className="relative min-h-[150px] bg-gradient-to-br from-roxo/10 to-lima/20 sm:min-h-[200px]"><Foto src={fotoDe(p)} sizes="(max-width:640px) 42vw, 320px" /></div>
       <div className="flex flex-col justify-center gap-1 p-4 sm:p-7">
         <span className="text-lg font-black leading-tight tracking-[-0.025em] sm:text-2xl">{p.nome}</span>
         {p.descricao && <span className="text-sm text-roxo/65">{p.descricao}</span>}
@@ -71,7 +75,7 @@ function Linha({ p, esgotado, onAdd }: { p: ProdutoLoja; esgotado: boolean; onAd
   useEffect(() => () => clearTimeout(t.current), []);
   return (
     <li className={`flex min-w-0 items-center gap-3 py-2.5 ${esgotado ? "opacity-55" : ""}`}>
-      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-roxo/10 to-lima/20"><Foto src={p.imagem} sizes="56px" /></div>
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-roxo/10 to-lima/20"><Foto src={fotoDe(p)} sizes="56px" /></div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold leading-tight tracking-[-0.01em]">{p.nome}</p>
         <p className="text-sm font-extrabold tabular-nums text-roxo">{esgotado ? <span className="font-bold text-roxo/60">Esgotado hoje</span> : brl(p.preco ?? 0)}</p>
@@ -199,7 +203,7 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
 
       {/* ---------- Abertura ---------- */}
       <section className="relative overflow-hidden bg-roxo-escuro text-white">
-        <div className="mx-auto grid max-w-5xl gap-8 px-4 pb-10 pt-5 sm:grid-cols-[1.05fr_0.95fr] sm:items-center sm:gap-12 sm:pb-16 sm:pt-10">
+        <div className="mx-auto grid max-w-5xl gap-6 px-4 pb-10 pt-3 sm:grid-cols-[1.05fr_0.95fr] sm:items-center sm:gap-12 sm:pb-16 sm:pt-10">
           <div>
             <p className="entra text-sm font-semibold text-white/65" style={css({ "--dist": "0px" })}>{st ? saudacao(st.hora) : "Olá"}! Qual vai ser hoje?</p>
             <h1 className="mt-3 text-[2.6rem] font-black leading-[0.94] tracking-[-0.04em] sm:whitespace-nowrap sm:text-[3.1rem] lg:text-[3.6rem]">
@@ -231,6 +235,17 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
               </div>
             </div>
 
+            <ul className="entra mt-6 grid grid-cols-3 gap-2 text-[11px] font-semibold leading-tight text-white/75 sm:max-w-md" style={css({ "--d": "400ms" })}>
+              {[
+                ["M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z", "Loja física em Sousa-PB"],
+                ["M4 7h16v10H4zM4 10h16M8 14h3", "PIX, cartão ou dinheiro"],
+                ["M5 12l4 4L19 6", "Retire na loja ou receba em casa"],
+              ].map(([d, t]) => (
+                <li key={t} className="flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-2 py-2 ring-1 ring-white/10">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 shrink-0 text-lima" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>{t}
+                </li>))}
+            </ul>
+
             {ultimo && linhas.length === 0 && (
               <div className="entra mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-white/10" style={css({ "--d": "420ms" })}>
                 <p className="min-w-0 flex-1 text-sm font-semibold text-white/85">Quer repetir o último pedido?</p>
@@ -239,8 +254,9 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
               </div>)}
           </div>
 
-          <div className="entra-foto relative aspect-[5/4] overflow-hidden rounded-[28px] sm:aspect-[4/5]" style={css({ "--d": "40ms" })}>
-            <Image src="/img/hero.jpg" alt="Açaí no copo com camadas de creme e morangos por cima" fill priority sizes="(max-width:640px) 100vw, 460px" className="object-cover object-[50%_40%]" />
+          <div className="entra-foto relative order-first aspect-[4/3] overflow-hidden rounded-[28px] shadow-[0_30px_60px_-30px_rgb(0_0_0/.7)] sm:order-none sm:aspect-[4/5]" style={css({ "--d": "40ms" })}>
+            <Image src="/img/hero2.jpg" alt="Dois copos de açaí do Tropical Açaí, um com morango e chocolate e outro com confeitos coloridos" fill priority sizes="(max-width:640px) 100vw, 460px" className="object-cover object-[50%_55%]" />
+            <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">Foto real da nossa loja</span>
           </div>
         </div>
         <div ref={fimHero} aria-hidden="true" className="absolute bottom-0 h-px w-full" />
@@ -324,11 +340,45 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
                   preco={s.itens[0].kind === "simples" ? brl(s.itens[0].preco ?? 0) : `a partir de ${brl(Math.min(...(s.itens[0].tamanhos ?? []).map((t) => t.preco)))}`} />
               ) : (
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-                  {s.itens.map((p) => <Cartao key={p.id} nome={p.nome} descricao={p.descricao} imagem={p.imagem} esgotado={esgotado(p)}
+                  {s.itens.map((p) => <Cartao key={p.id} nome={p.nome} descricao={p.descricao} imagem={fotoDe(p)} esgotado={esgotado(p)}
                     preco={p.kind === "simples" ? brl(p.preco ?? 0) : `a partir de ${brl(Math.min(...(p.tamanhos ?? []).map((t) => t.preco)))}`} onClick={() => abrirProduto(p)} />)}
                 </div>)}
             </section>);
         })}
+        <section aria-labelledby="como" className="mx-auto max-w-5xl px-4 pt-16">
+          <h2 id="como" className="text-2xl font-black tracking-[-0.03em]">Como pedir pelo site</h2>
+          <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[
+              ["Monte o seu", "Escolha copo ou pote, o tamanho e os acompanhamentos. O preço aparece na hora."],
+              ["Pague como preferir", cardapio.loja.pagamentoOnline ? "PIX ou cartão pelo Mercado Pago, ou pague na entrega ou na retirada." : "PIX, cartão ou dinheiro na entrega ou na retirada."],
+              ["Acompanhe o pedido", "Você vê quando o pedido é aceito, entra em preparo e fica pronto ou sai para entrega."],
+            ].map(([t, d], i) => (
+              <li key={t} className="sombra-suave flex gap-3 rounded-[22px] bg-white p-4">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-roxo text-sm font-black text-white">{i + 1}</span>
+                <span><span className="block font-bold">{t}</span><span className="mt-0.5 block text-sm leading-snug text-roxo-escuro/65">{d}</span></span>
+              </li>))}
+          </ol>
+        </section>
+
+        <section aria-labelledby="nossa" className="mx-auto max-w-5xl px-4 pt-16">
+          <div className="sombra-suave grid overflow-hidden rounded-[28px] bg-white md:grid-cols-[0.9fr_1.1fr]">
+            <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[420px]">
+              <Image src="/img/loja.jpg" alt="Salão do Tropical Açaí em Sousa, com balcão, mesas e o letreiro iluminado" fill sizes="(max-width:768px) 100vw, 460px" className="object-cover" />
+            </div>
+            <div className="flex flex-col p-5 sm:p-8">
+              <h2 id="nossa" className="text-[1.75rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-4xl">Feito na nossa loja, na hora.</h2>
+              <p className="mt-3 max-w-[44ch] text-roxo-escuro/70">Ambiente climatizado no Alto do Cruzeiro, em Sousa. O mesmo açaí do balcão chega no seu pedido pelo site, montado do jeito que você escolheu.</p>
+              <div className="mt-5 grid grid-cols-4 gap-2">
+                {["/img/g_morango.jpg", "/img/g_tres.jpg", "/img/g_colheres.jpg", "/img/g_banana.jpg"].map((f) => (
+                  <div key={f} className="relative aspect-square overflow-hidden rounded-2xl"><Image src={f} alt="" fill sizes="(max-width:640px) 22vw, 140px" className="object-cover" /></div>))}
+              </div>
+              <div className="mt-auto flex flex-wrap gap-2 pt-6">
+                <a href="https://instagram.com/otropical.acai" target="_blank" rel="noopener noreferrer" className="pressionavel rounded-full bg-roxo px-5 py-3 text-sm font-extrabold text-white">Ver no Instagram</a>
+                <a href="#onde" className="pressionavel rounded-full px-5 py-3 text-sm font-bold text-roxo ring-1 ring-roxo/20">Endereço e horário</a>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <Folha aberta={aberto?.tipo === "acai"} onFechar={fechar} titulo="Monte seu açaí" larga>
