@@ -1,7 +1,8 @@
 "use client";
-import Image from "next/image";
 import { useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
+import { FotoEnquadrada } from "@/components/FotoEnquadrada";
+import { Enquadrar } from "./Enquadrar";
 import { brl, CampoInteiro, CampoTexto, CampoValor, Cartao, Chave, enviarFoto, urlFoto, type Addon, type Aviso, type Dados, type Produto, type Promo } from "./comum";
 
 type Props = { dados: Dados; avisar: Aviso; recarregar: () => void };
@@ -107,6 +108,7 @@ function CartaoPromo({ p, salvar }: { p: Promo; salvar: Salvar }) {
 function LinhaProduto({ p, salvar, avisar, apagar }: { p: Produto; salvar: Salvar; avisar: Aviso; apagar: () => void }) {
   const arquivo = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
+  const [ajustando, setAjustando] = useState(false);
   const foto = urlFoto(p.imagem_path);
   async function trocarFoto(f: File | undefined) {
     if (!f) return;
@@ -118,11 +120,12 @@ function LinhaProduto({ p, salvar, avisar, apagar }: { p: Produto; salvar: Salva
     <li className={`rounded-2xl bg-creme p-3 ${p.ativo ? "" : "opacity-60"}`}>
       <div className="flex gap-3">
         <button onClick={() => arquivo.current?.click()} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-roxo/15" aria-label={`Trocar foto de ${p.nome}`}>
-          {foto ? <Image src={foto} alt="" fill sizes="80px" className="object-cover" /> : <span className="grid h-full place-items-center text-xs font-bold text-roxo/50">Sem foto</span>}
+          {foto ? <FotoEnquadrada src={foto} sizes="80px" /> : <span className="grid h-full place-items-center text-xs font-bold text-roxo/50">Sem foto</span>}
           <span className="absolute inset-x-0 bottom-0 bg-roxo/80 py-0.5 text-center text-[10px] font-bold text-white">{enviando ? "Enviando…" : "Trocar foto"}</span>
         </button>
         <input ref={arquivo} type="file" accept="image/*" hidden onChange={(e) => trocarFoto(e.target.files?.[0])} />
         <div className="min-w-0 flex-1 space-y-2">
+          {foto && <button onClick={() => setAjustando(!ajustando)} aria-expanded={ajustando} className="float-right ml-2 rounded-full bg-roxo/10 px-3 py-1 text-xs font-bold text-roxo">✂ Enquadrar foto</button>}
           <CampoTexto rotulo="Nome" className="w-full font-bold" valor={p.nome} onChange={(v) => salvar("products", p.id, { nome: v })} />
           <CampoTexto rotulo="Descrição" className="w-full text-sm" valor={p.descricao ?? ""} onChange={(v) => salvar("products", p.id, { descricao: v })} />
         </div>
@@ -135,6 +138,7 @@ function LinhaProduto({ p, salvar, avisar, apagar }: { p: Produto; salvar: Salva
         <button onClick={apagar} className="ml-auto rounded-full bg-red-50 px-3 py-1.5 font-bold text-red-700">Apagar</button>
       </div>
       {p.sabores && <label className="mt-3 block text-sm"><span className="rotulo">Sabores (separados por vírgula)</span><CampoTexto rotulo={`Sabores de ${p.nome}`} className="w-full" valor={p.sabores.join(", ")} onChange={(v) => salvar("products", p.id, { sabores: v.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>}
+      {ajustando && foto && p.imagem_path && <Enquadrar url={foto} caminho={p.imagem_path} onFechar={() => setAjustando(false)} onSalvar={(c) => { salvar("products", p.id, { imagem_path: c }); setAjustando(false); avisar("ok", "Enquadramento salvo — o site atualiza em até 1 minuto."); }} />}
       <p className="mt-2 text-xs text-roxo/50">{p.kind === "simples" ? brl(Number(p.preco ?? 0)) : `${p.tamanhos?.length ?? 0} tamanhos`}{p.destaque ? " · destaque" : ""}</p>
     </li>
   );

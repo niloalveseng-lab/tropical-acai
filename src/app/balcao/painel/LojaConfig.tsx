@@ -1,7 +1,8 @@
 "use client";
-import Image from "next/image";
 import { useRef, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
+import { FotoEnquadrada } from "@/components/FotoEnquadrada";
+import { Enquadrar } from "./Enquadrar";
 import { CampoTexto, CampoValor, Cartao, Chave, enviarFoto, urlFoto, type Aviso, type Config, type Dados } from "./comum";
 
 type Props = { dados: Dados; avisar: Aviso; recarregar: () => void };
@@ -103,10 +104,11 @@ export default function LojaConfig({ dados, avisar, recarregar }: Props) {
 function FotoAcai({ rotulo, path, padrao, avisar, onSalvar }: { rotulo: string; path: string | null; padrao: string; avisar: Aviso; onSalvar: (p: string) => void }) {
   const arquivo = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
+  const [ajustando, setAjustando] = useState(false);
   return (
     <div className="text-center text-sm">
       <button onClick={() => arquivo.current?.click()} aria-label={`Trocar ${rotulo.toLowerCase()}`} className="relative block h-28 w-28 overflow-hidden rounded-2xl ring-1 ring-roxo/15">
-        <Image src={urlFoto(path) ?? padrao} alt="" fill sizes="112px" className="object-cover" />
+        <FotoEnquadrada src={urlFoto(path) ?? padrao} sizes="112px" />
         <span className="absolute inset-x-0 bottom-0 bg-roxo/80 py-1 text-xs font-bold text-white">{enviando ? "Enviando…" : "Trocar foto"}</span>
       </button>
       <input ref={arquivo} type="file" accept="image/*" hidden onChange={async (e) => {
@@ -116,6 +118,8 @@ function FotoAcai({ rotulo, path, padrao, avisar, onSalvar }: { rotulo: string; 
         setEnviando(false);
       }} />
       <div className="mt-1 font-bold">{rotulo}</div>
+      {path && <button onClick={() => setAjustando(!ajustando)} className="mt-1 rounded-full bg-roxo/10 px-3 py-1 text-xs font-bold text-roxo">✂ Enquadrar</button>}
+      {ajustando && path && <div className="text-left"><Enquadrar url={urlFoto(path)!} caminho={path} onFechar={() => setAjustando(false)} onSalvar={(c) => { onSalvar(c); setAjustando(false); }} /></div>}
     </div>
   );
 }

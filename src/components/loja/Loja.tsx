@@ -7,6 +7,7 @@ import type { Cardapio, ProdutoLoja } from "@/lib/cardapio";
 import { saudacao, statusLoja, type StatusLoja } from "@/lib/horario";
 import type { Vendido } from "@/lib/loja";
 import { agoraSousa, promoDisponivel, type CartItem } from "@/lib/pricing";
+import { FotoEnquadrada } from "@/components/FotoEnquadrada";
 import { Folha } from "./Folha";
 import { Montador } from "./Montador";
 import { ProdutoFolha } from "./ProdutoFolha";
@@ -30,7 +31,7 @@ const FOTOS: [RegExp, string][] = [
 const fotoDe = (p: { nome: string; imagem: string | null }) => p.imagem ?? FOTOS.find(([re]) => re.test(p.nome))?.[1] ?? null;
 
 function Foto({ src, sizes, className = "" }: { src: string | null; sizes: string; className?: string }) {
-  return src ? <Image src={src} alt="" fill sizes={sizes} className={`object-cover ${className}`} />
+  return src ? <FotoEnquadrada src={src} sizes={sizes} className={className} />
     : <svg viewBox="0 0 48 48" aria-hidden="true" className="absolute inset-0 m-auto h-12 w-12 text-roxo/35"><rect x="14" y="5" width="20" height="28" rx="9" fill="currentColor" /><rect x="22" y="33" width="4" height="11" rx="2" fill="currentColor" /></svg>;
 }
 
@@ -203,7 +204,7 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
 
       {/* ---------- Abertura ---------- */}
       <section className="relative overflow-hidden bg-roxo-escuro text-white">
-        <div className="mx-auto grid max-w-5xl gap-6 px-4 pb-10 pt-3 sm:grid-cols-[1.05fr_0.95fr] sm:items-center sm:gap-12 sm:pb-16 sm:pt-10">
+        <div className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:pb-14 sm:pt-12">
           <div>
             <p className="entra text-sm font-semibold text-white/65" style={css({ "--dist": "0px" })}>{st ? saudacao(st.hora) : "Olá"}! Qual vai ser hoje?</p>
             <h1 className="mt-3 text-[2.6rem] font-black leading-[0.94] tracking-[-0.04em] sm:whitespace-nowrap sm:text-[3.1rem] lg:text-[3.6rem]">
@@ -252,11 +253,6 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
                 <button className="pressionavel rounded-full bg-lima px-4 py-2 text-sm font-extrabold text-roxo-escuro" onClick={() => { salvar(ultimo.itens.map((item) => ({ id: novoId(), item }))); setAberto({ tipo: "sacola" }); }}>Pedir de novo</button>
                 <a className="text-sm font-bold text-white/70 underline underline-offset-4" href={`/pedido/${ultimo.codigo}`}>Ver pedido</a>
               </div>)}
-          </div>
-
-          <div className="entra-foto relative order-first aspect-[4/3] overflow-hidden rounded-[28px] shadow-[0_30px_60px_-30px_rgb(0_0_0/.7)] sm:order-none sm:aspect-[4/5]" style={css({ "--d": "40ms" })}>
-            <Image src="/img/hero2.jpg" alt="Dois copos de açaí do Tropical Açaí, um com morango e chocolate e outro com confeitos coloridos" fill priority sizes="(max-width:640px) 100vw, 460px" className="object-cover object-[50%_55%]" />
-            <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">Foto real da nossa loja</span>
           </div>
         </div>
         <div ref={fimHero} aria-hidden="true" className="absolute bottom-0 h-px w-full" />
@@ -366,8 +362,9 @@ export function Loja({ cardapio, maisVendidos = [] }: { cardapio: Cardapio; mais
               <Image src="/img/loja.jpg" alt="Salão do Tropical Açaí em Sousa, com balcão, mesas e o letreiro iluminado" fill sizes="(max-width:768px) 100vw, 460px" className="object-cover" />
             </div>
             <div className="flex flex-col p-5 sm:p-8">
-              <h2 id="nossa" className="text-[1.75rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-4xl">Feito na nossa loja, na hora.</h2>
-              <p className="mt-3 max-w-[44ch] text-roxo-escuro/70">Ambiente climatizado no Alto do Cruzeiro, em Sousa. O mesmo açaí do balcão chega no seu pedido pelo site, montado do jeito que você escolheu.</p>
+              <h2 id="nossa" className="text-[1.75rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-4xl">O nosso cantinho em Sousa</h2>
+              <p className="mt-3 max-w-[44ch] text-roxo-escuro/70">Fica no Alto do Cruzeiro, bem em frente à Igreja São João Batista. Tem ar-condicionado e mesa pra sentar com a família ou com os amigos.</p>
+              <p className="mt-2 max-w-[44ch] text-roxo-escuro/70">Se não der pra vir, pede por aqui: é o mesmo açaí do balcão, do jeitinho que você montar.</p>
               <div className="mt-5 grid grid-cols-4 gap-2">
                 {["/img/g_morango.jpg", "/img/g_tres.jpg", "/img/g_colheres.jpg", "/img/g_banana.jpg"].map((f) => (
                   <div key={f} className="relative aspect-square overflow-hidden rounded-2xl"><Image src={f} alt="" fill sizes="(max-width:640px) 22vw, 140px" className="object-cover" /></div>))}
